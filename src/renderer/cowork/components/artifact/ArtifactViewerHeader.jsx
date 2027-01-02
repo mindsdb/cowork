@@ -1,3 +1,4 @@
+import { ChevronLeft, Ellipsis, Monitor, Smartphone, Scaling } from 'lucide-react';
 import { useState } from 'react';
 import Ico from '../Icons';
 import { ReportContentButton } from '../chat/ReportContentButton';
@@ -25,6 +26,7 @@ import EditableHeaderTitle from '../EditableHeaderTitle';
 export function ArtifactViewerHeader({
   title,
   authorship = null,
+  mobile = null,
   workspace,
   review,
   publication,
@@ -180,7 +182,35 @@ export function ArtifactViewerHeader({
       data-corner={corner !== undefined
         ? (corner || undefined)
         : (layout?.maximized && host.isElectron && host.isMac() ? 'window' : undefined)}
-      style={{ flex: '0 0 auto', borderBottom: '1px solid var(--line)' }}>
+      data-tools={mobile ? String(mobile.toolsOpen) : undefined}
+      style={{
+      flex: '0 0 auto',
+      borderBottom: '1px solid var(--line)',
+      background: 'var(--surface)',
+    }}>
+      {mobile && (
+        <>
+          <button className="artifact-phone-back" type="button" aria-label={t('header.close')} onClick={onClose}>
+            <ChevronLeft size={20} />
+          </button>
+          <div className="artifact-phone-controls">
+            {mobile.viewport && (
+              <label>
+                {mobile.viewport === 'phone' ? <Smartphone size={18} /> : mobile.viewport === 'fit' ? <Scaling size={18} /> : <Monitor size={18} />}
+                <select aria-label={t('header.viewport')} value={mobile.viewport}
+                  onChange={event => mobile.setViewport(event.target.value)}>
+                  <option value="phone">{t('header.phone')}</option>
+                  <option value="fit">{t('header.fitDesktop')}</option>
+                  <option value="desktop">{t('header.desktop')}</option>
+                </select>
+              </label>
+            )}
+            <button type="button" aria-label={t('header.tools')} aria-expanded={mobile.toolsOpen} onClick={mobile.toggleTools}>
+              <Ellipsis size={19} />
+            </button>
+          </div>
+        </>
+      )}
       {/* Left — artifact title. */}
       <div className="artifact-viewer-title-zone min-w-0 flex items-center justify-start">
         {onRename ? (
@@ -338,7 +368,7 @@ export function ArtifactViewerHeader({
         />
         {/* Maximize, then close. One group that never wraps apart, so close
             stays at the end of the line in every state. */}
-        <div className="artifact-viewer-window-controls">
+        {!mobile && <div className="artifact-viewer-window-controls">
           {columnControls?.onToggleExpand && (
             <Tooltip content={columnControls.expanded ? t('header.showChat') : t('header.expandColumn')}>
               <IconButton
@@ -363,7 +393,7 @@ export function ArtifactViewerHeader({
           <Tooltip content={t('header.close')}>
             <IconButton onClick={onClose} aria-label={t('header.close')}>{Ico.close(16)}</IconButton>
           </Tooltip>
-        </div>
+        </div>}
       </div>
     </div>
   );

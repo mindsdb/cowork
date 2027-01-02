@@ -21,9 +21,10 @@ vi.mock('../share/ArtifactShareButton', () => ({
 
 import { ArtifactViewerHeader } from './ArtifactViewerHeader';
 
-function renderHeader({ isPublished = true, canManage = true, shareRequest, onShareRequestClosed } = {}) {
+function renderHeader({ mobile, isPublished = true, canManage = true, shareRequest, onShareRequestClosed } = {}) {
   render(
     <ArtifactViewerHeader
+      mobile={mobile}
       title="Weather Dashboard"
       workspace={{
         supported: true,
@@ -85,4 +86,16 @@ describe('Share dialog on open', () => {
     renderHeader();
     expect(screen.getByRole('button', { name: 'Share' })).toHaveAttribute('data-open-request', 'false');
   });
+});
+
+it('offers layout changes only for a mobile frame and keeps a single close control', () => {
+  const setViewport = vi.fn();
+  const toggleTools = vi.fn();
+  renderHeader({ mobile: { viewport: 'phone', setViewport, toggleTools, toolsOpen: false } });
+  const picker = screen.getByRole('combobox', { name: 'Preview layout' });
+  fireEvent.change(picker, { target: { value: 'fit' } });
+  expect(setViewport).toHaveBeenCalledWith('fit');
+  fireEvent.click(screen.getByRole('button', { name: 'Artifact tools' }));
+  expect(toggleTools).toHaveBeenCalledOnce();
+  expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1);
 });

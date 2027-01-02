@@ -143,6 +143,79 @@ it('opens the schedules page from an empty mobile drawer', async () => {
   expect(onNavigate).toHaveBeenCalledWith('scheduled');
 });
 
+it('returns from chat to its source and keeps the tab bar off the transcript', () => {
+  const onNavigate = vi.fn();
+  const shell = (route) => <MobileShell {...baseProps} route={route} onNavigate={onNavigate}>content</MobileShell>;
+  const { rerender } = render(shell('home'));
+  expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+  fireEvent.click(screen.getByRole('button', { name: 'Chats' }));
+  expect(onNavigate).toHaveBeenCalledWith('tasks');
+  rerender(shell('tasks'));
+  expect(screen.getByRole('button', { name: 'Chats' })).toHaveAttribute('aria-current', 'page');
+  rerender(shell('task'));
+  expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(onNavigate).toHaveBeenNthCalledWith(2, 'tasks');
+});
+
+it('remembers the originating project even if the chat changes project context', () => {
+  const project = { id: 'alpha', name: 'Alpha' };
+  const onSelectProject = vi.fn();
+  const { rerender } = render(
+    <MobileShell {...baseProps} route="projects" selectedProject={project} onSelectProject={onSelectProject} />,
+  );
+  rerender(<MobileShell {...baseProps} route="task" selectedProject={null} onSelectProject={onSelectProject} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(onSelectProject).toHaveBeenCalledWith(project);
+});
+
+it('lets a project use the whole screen and returns to the project list', () => {
+  const onNavigate = vi.fn();
+  render(<MobileShell {...baseProps} route="projects" selectedProject={{ id: 'a', name: 'Alpha' }} onNavigate={onNavigate} />);
+  expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(onNavigate).toHaveBeenCalledWith('projects');
+});
+
+describe('MobileShell drawer gestures', () => {
+  const point = (clientX, clientY = 200) => ({ clientX, clientY });
+  const swipe = (target, from, to) => {
+    fireEvent.touchStart(target, { touches: [from] });
+    fireEvent.touchMove(target, { touches: [to] });
+    fireEvent.touchEnd(target, { touches: [], changedTouches: [to] });
+  };
+
+  it('keeps a menu button for signed-in users', () => {
+    render(<MobileShell {...baseProps} accountUser={{ name: 'Test User' }}>content</MobileShell>);
+    const menu = screen.getByRole('button', { name: 'Open menu' });
+    expect(menu.querySelector('svg')).toBeTruthy();
+    fireEvent.click(menu);
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it.each([['task', null], ['projects', { name: 'Growth' }]])('opens from %s without navigating back', (route, selectedProject) => {
+    const onNavigate = vi.fn();
+    render(<MobileShell {...baseProps} route={route} selectedProject={selectedProject} onNavigate={onNavigate}>content</MobileShell>);
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+    swipe(screen.getByText('content'), point(16), point(130, 210));
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('ignores vertical scrolls, short or interior swipes, canceled touches, and editors', () => {
+    render(<MobileShell {...baseProps}><div>content</div><textarea /></MobileShell>);
+    const body = screen.getByText('content');
+    swipe(body, point(8), point(105, 340));
+    swipe(body, point(8), point(39));
+    swipe(body, point(90), point(210));
+    swipe(screen.getByRole('textbox'), point(8), point(180));
+    fireEvent.touchStart(body, { touches: [point(8)] });
+    fireEvent.touchCancel(body);
+    fireEvent.touchEnd(body, { touches: [], changedTouches: [point(180)] });
+    expect(screen.getByRole('button', { name: 'Open menu' })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
 // ENG-5491: opening the menu refreshes its chats in the background.
 it('asks for a fresh task list each time the menu opens', async () => {
   const onPeekTasks = vi.fn();

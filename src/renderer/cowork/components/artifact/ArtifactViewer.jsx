@@ -24,6 +24,7 @@ export function ArtifactViewer({ open, artifact, onClose, ...rest }) {
       open
       onClose={() => (leave.current ? leave.current(null) : onClose?.())}
       {...modalProps}
+      fullBleed={isMobile || modalProps.fullBleed}
       labelledBy="artifact-viewer-title"
     >
       <ArtifactPane

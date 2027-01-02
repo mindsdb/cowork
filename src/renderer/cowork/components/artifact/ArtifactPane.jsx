@@ -81,6 +81,7 @@ import { usePreviewDiagnostics } from './usePreviewDiagnostics';
 import { normalizePreviewView, usePreviewTheme, usePreviewView } from './usePreviewView';
 import { useBodyTheme } from '../../hooks/useBodyTheme';
 import { useInlineArtifactState } from './useInlineArtifactState';
+import { useMobilePreview } from './useMobilePreview';
 import { usePreviewFit } from './usePreviewFit';
 import { loadHtmlPreview, usesDraftLink, withdrawDraftLinks } from './htmlPreviewSource';
 import { usePreviewCheckTarget } from './usePreviewCheckTarget';
@@ -432,7 +433,10 @@ export function ArtifactPane({
   // only: Live edit's in-page editing and pinning comments onto the page
   // don't fit there, so neither is offered. The rail's Edit tab takes the
   // person to the bar instead.
-  const { isNarrow: compact } = useBreakpoint();
+  const { isNarrow: compact, isMobile } = useBreakpoint();
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [viewport, setViewport] = useState('phone');
+  const showTools = toolsOpen || Boolean(shareRequest && shareRequest !== closedShareRequest);
   // The voice call's button, with every rule the app's other call buttons
   // keep, and its card while a call is up: the viewer covers the floating one.
   // In the column only the sheet over the whole window does.
@@ -571,11 +575,6 @@ export function ArtifactPane({
   useInlineArtifactState(iframeRef, artifact, {
     enabled: shimmedPreview && isInlineArtifact(artifact),
     onSubmit: onInlineSubmit ? submitFromViewer : undefined,
-  });
-  // A page cut off in the frame with nothing to scroll is fitted to it.
-  const previewFit = usePreviewFit(iframeRef, {
-    enabled: shimmedPreview,
-    resetKey: previewUrl || previewDoc,
   });
   const comments = useArtifactComments(commentUserDir, commentReportId, {
     enabled: commentsEnabled,
@@ -1767,6 +1766,13 @@ export function ArtifactPane({
   const canSource = !compact && !!workspace.source && !workspace.source.binary && !documentType
     && workspace.capabilities?.canEdit !== false;
   const sourceOn = layers.source && canSource;
+  const manualViewport = isMobile && framedPreview && !sourceOn && !commentsOpen && !statsOpen ? viewport : 'phone';
+  const mobileStyle = useMobilePreview(iframeRef, manualViewport, iframeReady);
+  // A page cut off in the frame with nothing to scroll is fitted to it.
+  const previewFit = usePreviewFit(iframeRef, {
+    enabled: shimmedPreview && manualViewport === 'phone',
+    resetKey: previewUrl || previewDoc,
+  });
   useInsertionEffect(() => {
     sourceOnRef.current = sourceOn;
   });
@@ -2294,7 +2300,8 @@ export function ArtifactPane({
     sessionEnded: publishedSessionEnded,
     iframeRef,
     view: previewView,
-    fitStyle: previewFit.style,
+    fitStyle: mobileStyle || previewFit.style,
+    scrollDesktop: manualViewport === 'desktop',
     // The Live editor's own place, for a save made from it (keepPreviewPlace).
     onEditorView,
     title,
@@ -2356,6 +2363,11 @@ export function ArtifactPane({
       aria-label={side ? title : undefined}
     >
       <ArtifactViewerHeader
+        mobile={isMobile ? {
+          toolsOpen: showTools, toggleTools: () => setToolsOpen(!toolsOpen),
+          viewport: framedPreview && !sourceOn && !commentsOpen && !statsOpen ? viewport : null,
+          setViewport,
+        } : null}
         title={title}
         authorship={authorship}
         workspace={workspaceView}
@@ -2372,7 +2384,7 @@ export function ArtifactPane({
         onRename={workspace.capabilities?.canRename && !workspace.comparison ? handleRename : null}
       />
 
-      {workspace.currentRevision && (
+      {workspace.currentRevision && (!isMobile || showTools || workspace.dirty || sourceOn) && (
         <ArtifactRevisionBar
           revision={workspace.currentRevision}
           revisions={workspace.revisions}
@@ -2553,7 +2565,7 @@ export function ArtifactPane({
           publishReview={publishReview}
           sidePanelId={sidePanelId}
         />
-        <ViewerModeRail
+        {(!isMobile || showTools || sourceOn || commentsOpen || statsOpen) && <ViewerModeRail
           label={t('rail.ariaLabel')}
           tabs={railTabs}
           tools={callShortcut && showCall ? [{
@@ -2567,7 +2579,7 @@ export function ArtifactPane({
           }] : []}
           actions={openChatAction ? [openChatAction] : []}
           panelId={sidePanelId}
-        />
+        />}
       </div>
 
       {showCall && callCard && <div className="artifact-viewer-call">{callCard}</div>}

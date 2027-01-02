@@ -418,6 +418,11 @@
     "csvShownOfTotal": "Mostrando as primeiras {count, number} de {total, number} linhas."
   },
   "header": {
+    "viewport": "Visualização",
+    "phone": "Celular",
+    "fitDesktop": "Ajustar desktop à tela",
+    "desktop": "Desktop em tamanho real",
+    "tools": "Ferramentas do artefato",
     "expandColumn": "Expandir",
     "showChat": "Mostrar o chat",
     "showInFinder": "Mostrar no Finder",

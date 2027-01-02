@@ -18,7 +18,7 @@ import { cn } from '../lib/cn';
 import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
 import { planSummary } from '../lib/planSummary';
 import Ico from '../components/Icons';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, Expand, Share2 } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
 import { AppHeader, useAppHeaderSlots } from '../components/appHeader';
 import { overlayAppRegion } from '../lib/appRegion';
@@ -140,6 +140,7 @@ import { ChatScroller } from '../components/chat/ChatScroller';
 import { useStickToBottom } from '../components/chat/useStickToBottom';
 import { useDockInset } from '../components/chat/useDockInset';
 import { ReportContentButton } from '../components/chat/ReportContentButton';
+import { MobileChatIndex } from '../components/chat/MobileChatIndex';
 import { TurnActions } from '../components/chat/TurnActions';
 import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
@@ -1394,6 +1395,8 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
     : !deleted && primaryAction
       ? { ...primaryAction, disabled: primaryDisabled, tooltip: primaryDisabled ? undefined : primaryAction.tooltip }
       : null;
+  const { isMobile } = useBreakpoint();
+  const compactPreview = isMobile && openTarget === 'preview' && canActivate && !versionRevisionId;
   const kindText = artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact');
   const previewText = artifact.preview?.[0]?.heading || artifact.preview?.[0]?.text || displayPath;
   /*
@@ -1468,7 +1471,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         : framed
           ? artifact.title
           : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
-      className={cn('railed chat-artifact-card', framed && 'is-inline')}
+      className={cn('railed chat-artifact-card', compactPreview && 'is-phone-preview', framed && 'is-inline')}
       data-active={active || undefined}
       data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
       data-testid={superseded ? 'artifact-inline-superseded' : undefined}
@@ -1506,7 +1509,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
               >{t('chatView.artifactCard.updatedSeeBelow')}</button>
             </Tooltip>
           ) : (
-            <span className="shrink-0">{active && !deleted ? t('chatView.artifactCard.kindOpen', { kind: kindText }) : kindText}</span>
+            <span className="shrink-0">{active && !deleted ? t('chatView.artifactCard.kindOpen', { kind: kindText }) : compactPreview && artifact.kind === 'html-app' ? 'HTML' : kindText}</span>
           )}
           {deleted && <Badge variant="muted" size="xs">{t('chatView.artifactCard.deletedBadge')}</Badge>}
         </span>
@@ -1527,7 +1530,16 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
       >
-        {shareAction ? (
+        {compactPreview ? (
+          <>
+            {shareAction && <button type="button" aria-label={shareAction.label} onClick={shareAction.onClick}>
+              <Share2 size={16} />
+            </button>}
+            <button type="button" aria-label={activateLabel} onClick={handleOpen}>
+              <Expand size={17} />
+            </button>
+          </>
+        ) : shareAction ? (
           /* Preview stays the filled action, with Share a full outlined
              button after it: ActionBar would put its secondary before the
              primary, in the quiet style. */
@@ -1567,7 +1579,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         >
           {status.text}
         </span>
-      ) : (
+      ) : compactPreview && !artifact.preview?.[0] ? null : (
         <span className="card__rail chat-artifact-card__loc text-xs text-ink-3" title={previewText}>
           {Ico.folder(12)}
           <span className="min-w-0 truncate">{previewText}</span>
@@ -4046,6 +4058,9 @@ export default function ChatView({
                   // dbl-click edits), hence not the component itself.
                   className="flex-1 min-w-0 font-sans font-medium text-base tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
                 />
+              ) : isMobile && !pane && !formActive ? (
+                <MobileChatIndex title={task.title || t('shell:mobile.untitledTask')} scrollRef={scrollRef}
+                  pause={stick.pause} scrollToBottom={scrollToBottom} />
               ) : (
                 <span
                   role="button"

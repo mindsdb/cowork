@@ -66,7 +66,11 @@ vi.mock('./workspace/useArtifactWorkspace', () => ({
   }),
 }));
 vi.mock('./stats/useArtifactStats', () => ({ useArtifactStats: () => ({ data: null, loading: false, error: null }) }));
-vi.mock('./ArtifactViewerHeader', () => ({ ArtifactViewerHeader: () => null }));
+vi.mock('./ArtifactViewerHeader', () => ({
+  ArtifactViewerHeader: ({ mobile }) => mobile
+    ? <button type="button" onClick={mobile.toggleTools}>Artifact tools</button>
+    : null,
+}));
 vi.mock('./ArtifactViewerBody', () => ({ ArtifactViewerBody: () => null }));
 vi.mock('./workspace/ArtifactRevisionBar', () => ({ ArtifactRevisionBar: () => null }));
 vi.mock('../ui/Modal', () => ({
@@ -164,6 +168,7 @@ describe('ArtifactViewer Open chat', () => {
     window.dispatchEvent(new Event('resize'));
     try {
       const { chats } = renderViewer();
+      fireEvent.click(screen.getByRole('button', { name: 'Artifact tools' }));
       await waitFor(() => expect(openChat()).not.toHaveAttribute('aria-disabled'));
       fireEvent.click(openChat());
       expect(chats.open).toHaveBeenCalledWith(ORIGIN);
