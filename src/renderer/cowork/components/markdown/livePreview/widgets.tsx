@@ -146,7 +146,7 @@ export function passageAt(view: EditorView, line: number) {
   const { doc } = view.state;
   let passages = documents.get(doc);
   if (!passages) {
-    passages = pagePassages(view.state.sliceDoc());
+    passages = pagePassages(view.state.sliceDoc(), view.state.facet(previewLinks));
     documents.set(doc, passages);
   }
   return passages.get(line);

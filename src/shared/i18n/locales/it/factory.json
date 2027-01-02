@@ -440,6 +440,7 @@
       "savesToStory": "Una modifica alla descrizione viene salvata nella user story.",
       "replacesStory": "Una modifica alla descrizione sostituisce l’intera user story.",
       "storyEmpty": "La user story è vuota. Aggiungi il testo qui o nella pagina dell’elemento di lavoro.",
+      "storyEmptyEditClosed": "La user story è vuota. Scegli «{edit}» in «{menu}» per aggiungere il testo, oppure aggiungilo nella pagina dell’elemento di lavoro.",
       "status": "Stato",
       "relation": "Relazione",
       "relations": {

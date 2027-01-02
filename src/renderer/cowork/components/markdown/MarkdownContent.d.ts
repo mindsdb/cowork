@@ -68,6 +68,8 @@ export interface MarkdownContentProps {
   reader?: boolean;
   /** The Library page whose headings and source lines offer a copyable address. */
   readerPageId?: string;
+  /* The reader's text is a work item's shared findings (NeedsYourWordOptions in needsYourWord.ts). */
+  sharedFindings?: boolean;
   /* Opens a `library:` link in the reader; without it such a link is inert. */
   onLibraryLink?: ((href: string) => void) | null;
 }

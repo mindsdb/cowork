@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SUPPORTED_LOCALES } from '../../../../shared/i18n/locales';
 import { changeLocale } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
 import { FactoryAskCard } from './FactoryAskCard';
@@ -11,7 +12,7 @@ import type { AnswerAsk } from '../start/ProposalStart';
 import { ticketEditOn } from './askDrafts';
 import { type LinearWrite, type FactoryAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
-import { openMore, pickMore } from './askRowsTesting';
+import { openDetails, openMore, pickMore } from './askRowsTesting';
 
 const ticket = { kind: 'ticket', team: 'ENG', priority: 1, title: 'Retry the sync', description: 'Keep retries bounded.' } as const;
 const parts = { kind: 'sub_issues', team: 'ENG', priority: 2, parent: 'ENG-12', parts: [
@@ -366,6 +367,7 @@ describe("a ticket's card whose User story changes", () => {
   const SAVES = 'An edit of the description saves to the User story.';
   const REPLACES = 'An edit of the description replaces the whole User story.';
   const EMPTY = 'The User story is empty. Add its text here or on the work item’s page.';
+  const EMPTY_EDIT_CLOSED = 'The User story is empty. Choose Edit the draft under More actions to add its text, or add it on the work item’s page.';
 
   it('shows the new text and names its version in the answer while the user has edited nothing', async () => {
     const answer = vi.fn();
@@ -443,21 +445,26 @@ describe("a ticket's card whose User story changes", () => {
     setField('Description', '  ');
     expect(screen.getByRole('button', CREATE)).toBeDisabled();
     /* The User story holds text, so the card doesn't call it empty. */
-    expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(screen.queryByText(/The User story is empty/)).toBeNull();
   });
 
   it('says that the User story is empty while that holds Create, and creates the ticket from the text typed on the card', async () => {
     const answer = vi.fn();
     const { rerender } = render(list(story('First text.', 3), answer, { work_item_id: 'emptied' }));
-    expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(screen.queryByText(/The User story is empty/)).toBeNull();
     rerender(list(story('', 4), answer, { work_item_id: 'emptied' }));
-    expect(screen.getByText(EMPTY)).toBeVisible();
+    /* The card shows no field yet, so the line names the item that opens them. */
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText(EMPTY_EDIT_CLOSED)).toBeVisible();
+    expect(screen.queryByText(EMPTY)).toBeNull();
     expect(screen.getByRole('button', CREATE)).toBeDisabled();
-    expect(screen.getByRole('button', CREATE)).toHaveAccessibleDescription(EMPTY);
+    expect(screen.getByRole('button', CREATE)).toHaveAccessibleDescription(EMPTY_EDIT_CLOSED);
     await pickMore('Edit the draft');
     expect(screen.getByText(EMPTY)).toBeVisible();
+    expect(screen.queryByText(EMPTY_EDIT_CLOSED)).toBeNull();
+    expect(screen.getByRole('button', CREATE)).toHaveAccessibleDescription(EMPTY);
     setField('Description', 'My text.');
-    expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(screen.queryByText(/The User story is empty/)).toBeNull();
     /* The User story is still empty once the user clears their own text. */
     setField('Description', '');
     expect(screen.getByText(EMPTY)).toBeVisible();
@@ -469,7 +476,35 @@ describe("a ticket's card whose User story changes", () => {
   it('asks for no text on a card with an empty User story that takes no answer', () => {
     render(list(story('', 3), vi.fn(), { work_item_id: 'empty-tab', answerable_in: ['tab'] }));
     expect(screen.queryByRole('button', CREATE)).toBeNull();
-    expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(screen.queryByText(/The User story is empty/)).toBeNull();
+  });
+
+  it("names the edit in a row's Details by the item that its own menu holds, and says to type there once the edit is open", async () => {
+    render(<FactoryAskCard ask={linearAsk(story('', 3), { work_item_id: 'empty-row' })} agent="build-7" layout="row"
+      onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />);
+    expect(screen.getByText(EMPTY_EDIT_CLOSED)).not.toBeVisible();
+    const details = await openDetails();
+    expect(details.getByText(EMPTY_EDIT_CLOSED)).toBeVisible();
+    expect(details.getByRole('button', CREATE)).toHaveAccessibleDescription(EMPTY_EDIT_CLOSED);
+    await pickMore('Edit the draft', screen.getByRole('dialog'));
+    expect(details.getByRole('textbox', { name: 'Description' })).toBeVisible();
+    expect(details.getByText(EMPTY)).toBeVisible();
+    expect(details.getByRole('button', CREATE)).toHaveAccessibleDescription(EMPTY);
+  });
+
+  it.each(SUPPORTED_LOCALES)('names the menu and its item by their own labels in %s', async locale => {
+    try {
+      await act(() => changeLocale(locale));
+      render(list(story('', 3), vi.fn(), { work_item_id: 'empty-' + locale }));
+      const line = document.querySelector('p[id$="-story-empty"]');
+      const more = screen.getAllByRole('button').find(button => button.getAttribute('aria-haspopup') === 'menu');
+      expect(line).toHaveTextContent(more?.getAttribute('aria-label') || 'no menu button');
+      await userEvent.click(more!);
+      const [edit] = within(await screen.findByRole('menu')).getAllByRole('menuitem');
+      expect(line).toHaveTextContent(edit.textContent || 'no menu item');
+    } finally {
+      await act(() => changeLocale('en'));
+    }
   });
 
   it.each([

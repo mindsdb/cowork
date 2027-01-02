@@ -440,6 +440,7 @@
       "savesToStory": "Eine Änderung an der Beschreibung wird in der User Story gespeichert.",
       "replacesStory": "Eine Änderung an der Beschreibung ersetzt die gesamte User Story.",
       "storyEmpty": "Die User Story ist leer. Fügen Sie ihren Text hier oder auf der Seite des Arbeitselements hinzu.",
+      "storyEmptyEditClosed": "Die User Story ist leer. Wählen Sie „{edit}“ unter „{menu}“, um ihren Text hinzuzufügen, oder fügen Sie ihn auf der Seite des Arbeitselements hinzu.",
       "status": "Status",
       "relation": "Beziehung",
       "relations": {

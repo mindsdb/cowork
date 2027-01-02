@@ -52,6 +52,8 @@ function sidecar(page: PageSummary, disk: Disk) {
     restoreRefusal: null as string | null,
     /* What a version says it did, by its number, which the version list carries. */
     summaries: {} as Record<number, string>,
+    /* What each stored version holds after its first line. */
+    versionText: '',
     /* The version a restore brought back, by the restore's own number. */
     restored: {} as Record<number, number>,
     /* Who saved each version the list carries. */
@@ -103,7 +105,7 @@ function sidecar(page: PageSummary, disk: Disk) {
     if (version) {
       return json({
         page_id: id, version: Number(version), sha256: 'sha', base_version: null, actor: state.actor,
-        summary: null, restored_from: null, created_at: '2026-12-04T22:41:00Z', body_markdown: 'Version ' + version + ' of the page.',
+        summary: null, restored_from: null, created_at: '2026-12-04T22:41:00Z', body_markdown: 'Version ' + version + ' of the page.' + state.versionText,
       });
     }
     if (route?.endsWith('/restore')) {
@@ -985,10 +987,11 @@ it.each([
 
 /* Activity's list opens an old version in its own dialog, as the Versions
    panel did. */
-it('opens an old version from the Activity view with Open version', async () => {
+it.each([true, false])('opens an old version from the Activity view with Open version, on shared findings = %s', async shared => {
   const state = sidecar(summary, 'ok');
   state.head = 2;
-  const page = { ...summary, head_version: 2 };
+  state.versionText = '\n\n## Needs your word\n\n* [q1] One?\n';
+  const page = { ...summary, head_version: 2, ...shared && { is_findings_document: true } };
   render(<LibraryPage {...pageProps} summary={page} />);
   await screen.findByText('Version 2 of the page.');
   fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
@@ -997,6 +1000,7 @@ it('opens an old version from the Activity view with Open version', async () => 
   await pickMore('Open version 1', activity);
   const dialog = await screen.findByRole('dialog');
   expect(await within(dialog).findByText('Version 1 of the page.')).toBeInTheDocument();
+  expect(dialog.querySelectorAll('li[data-needs-word="open"]')).toHaveLength(shared ? 1 : 0);
 });
 
 it('draws no kind chip for a page whose kind is in no Library group', async () => {

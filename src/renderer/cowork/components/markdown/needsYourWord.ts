@@ -20,6 +20,9 @@ const CLOSING_LINES: ReadonlySet<string> = new Set([
   'Each of these waits on you in the Inbox, and your answer is written back here.',
 ]);
 const ITEM = /^- \[(q[1-9][0-9]*)\] (.*)$/s;
+/* Linear can write a list with another mark when it saves a work item's
+   shared findings, so an item there starts with any of the three. */
+const SHARED_ITEM = /^[-*+] \[(q[1-9][0-9]*)\] (.*)$/s;
 const ITEM_KEY = /^\[q[1-9][0-9]*\] /;
 /* An item's key as a link's text, when the page defines `[qN]` as a link reference. */
 const KEY_TEXT = /^q[1-9][0-9]*$/;
@@ -33,6 +36,15 @@ const COMMENT_CLOSE = '-->';
 const LINE_BREAK = /\r\n|\r|\n/;
 const SPACE = 0x20;
 const TAB = 0x09;
+
+export interface NeedsYourWordOptions {
+  /* The page is its work item's shared findings, a page whose
+     `is_findings_document` is true. The sidecar reads its items with the same
+     wider rule (sync_page_asks_in_transaction in cowork-server's
+     cowork/factory/findings_asks.py). On any other page a `*` or `+` item has
+     no ask, so it reads as written. */
+  sharedFindings?: boolean;
+}
 
 export interface NeedsYourWordSection {
   /* The heading's line, counted from 1. */
@@ -169,7 +181,8 @@ function readLine(line: string, place: Place): ReadLine {
  * `<!--`, or to the page's end. One pass over the lines, so a large page with
  * many unclosed fences or long lines reads in linear time.
  */
-export function readNeedsYourWord(markdown: string): NeedsYourWordSection | null {
+export function readNeedsYourWord(markdown: string, { sharedFindings = false }: NeedsYourWordOptions = {}): NeedsYourWordSection | null {
+  const itemPattern = sharedFindings ? SHARED_ITEM : ITEM;
   let section: NeedsYourWordSection | null = null;
   let place: Place = { items: [], marker: null };
   const keys = new Set<string>();
@@ -186,7 +199,7 @@ export function readNeedsYourWord(markdown: string): NeedsYourWordSection | null
         section.end = index + 1;
         break;
       }
-      const item = ITEM.exec(line);
+      const item = itemPattern.exec(line);
       if (item) {
         current = null;
         if (hasText(item[2]) && !keys.has(item[1])) {
@@ -247,11 +260,11 @@ const startLine = (node: RootContent) => (node.type === 'element' ? node.positio
    parser read. The section's blocks move into one box, `data-needs-word-section`;
    each item drops its key, carries `data-needs-word` (`open` or `closed`)
    and ends in visually hidden text that names its state; the closing line carries `data-needs-word-note`. */
-export function rehypeNeedsYourWord() {
+export function rehypeNeedsYourWord(options: NeedsYourWordOptions = {}) {
   return (tree: Root, file: VFile) => {
     const markdown = String(file.value ?? '');
     if (!markdown.includes(SECTION_HEADING)) return;
-    const section = readNeedsYourWord(markdown);
+    const section = readNeedsYourWord(markdown, options);
     if (!section) return;
     const t = sharedTranslator('factory');
     const walk = (nodes: (RootContent | ElementContent)[]) => {

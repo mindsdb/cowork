@@ -495,6 +495,7 @@
       "savesToStory": "설명에서 편집한 내용은 사용자 스토리에 저장됩니다.",
       "replacesStory": "설명을 편집하면 사용자 스토리 전체가 대체됩니다.",
       "storyEmpty": "사용자 스토리가 비어 있습니다. 여기 또는 작업 항목 페이지에서 텍스트를 추가하세요.",
+      "storyEmptyEditClosed": "사용자 스토리가 비어 있습니다. ‘{menu}’에서 ‘{edit}’ 항목을 선택해 텍스트를 추가하거나 작업 항목 페이지에서 추가하세요.",
       "status": "상태",
       "relation": "관계",
       "relations": {

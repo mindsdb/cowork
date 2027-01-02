@@ -1341,6 +1341,8 @@ describe('Claude Code on MindsHub', () => {
     expect(flagValue(h.hosts[1].started[0].args, '--permission-mode')).toBe('auto');
   });
 
+  /* Real timers: 250 ms, then the footer's reads after each of two keys (MODE_READ_WAITS_MS, 1.5 s in all), which a
+     busy runner stretches past the default 5 s. */
   it("reads the mode off the footer after the user's Shift+Tab, which fires no hook, and again at a later key while no footer showed", async () => {
     const auto = (await fixtureScreens()).find(replayed => replayed.label === 'auto-idle-empty')!.screen;
     const h = harness({});
@@ -1356,7 +1358,7 @@ describe('Claude Code on MindsHub', () => {
     h.hosts[0].screen = auto;
     launcher.write(SESSION, '\r');
     await vi.waitFor(() => { expect(launcher.agents()[0].currentMode).toBe('auto'); });
-  });
+  }, 15_000);
 
   it('refuses to restart an agent this store does not run, and a launch its tab is not on', async () => {
     const none = harness({});

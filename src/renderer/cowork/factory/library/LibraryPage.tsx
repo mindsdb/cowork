@@ -84,7 +84,7 @@ function useLinkTarget(pageId: string, projectId: string, navigationActive: bool
     if (controller.signal.aborted || !detail) return null;
     return {
       pageId: detail.page_id, text: detail.body_markdown, path: detail.path, version: detail.version, detail,
-      attachmentName: attachmentNameOf(detail),
+      attachmentName: attachmentNameOf(detail), sharedFindings: detail.is_findings_document,
     };
   };
 }
@@ -941,7 +941,7 @@ function MarkdownPage({
           <div className={diffInPage ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
             {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version} annotations={clash.annotations}
               tray={pageTray(page, !history && !diffInPage)} header={headerInReader ? header : null}
-              attachmentName={attachmentNameOf(page)} initialScrollTop={initialScrollTop} visible={visible} {...links} />
+              attachmentName={attachmentNameOf(page)} sharedFindings={page.is_findings_document} initialScrollTop={initialScrollTop} visible={visible} {...links} />
               : !error && <p role="status" className="library-reader-column">{t('loading')}</p>}
           </div>
           {diffInPage && <div className="flex min-h-0 flex-1 px-[22px] pb-4">{diffInPage}</div>}
@@ -1051,7 +1051,7 @@ function MarkdownPage({
       }} />}
     {history && history.pageId === summary.page_id && visible &&
       <HistoricalPage key={history.pageId + ':' + history.version} pageId={history.pageId}
-        version={history.version} title={summary.title} onClose={() => setHistory(null)} />}
+        version={history.version} title={summary.title} sharedFindings={summary.is_findings_document} onClose={() => setHistory(null)} />}
     {host.overlays}
     </div>;
   }

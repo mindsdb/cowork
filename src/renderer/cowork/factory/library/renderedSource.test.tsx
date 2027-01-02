@@ -9,15 +9,15 @@ import { PREVIEW_FIXTURES } from '../../components/markdown/livePreview/fixtures
 import { splitFileText, wellFormed } from '../../components/markdown/markdownEditorText';
 import { anchorFromRange, readRenderedSegments, resolveAnchor, type RenderedText } from './anchorResolver';
 import { LibraryReader } from './LibraryReader';
-import { documentText, readRenderedSource, renderedToSource, sourceToRendered } from './renderedSource';
+import { documentText, readRenderedSource, renderedToSource, sourceToRendered, type RenderedSourceOptions } from './renderedSource';
 
 const PAGE = { page_id: 'pg_0123456789abcdef', version: 3 };
 const FENCE = '```';
 
 /* What the reader draws for a page, read from its DOM. */
-function readerText(text: string, attachmentName?: string): RenderedText {
+function readerText(text: string, options: RenderedSourceOptions = {}): RenderedText {
   const { container, unmount } = render(<LibraryReader pageId={PAGE.page_id} text={text} version={PAGE.version}
-    attachmentName={attachmentName} loadPage={async () => null} />);
+    {...options} loadPage={async () => null} />);
   const body = container.querySelector<HTMLElement>('[data-reader-body]');
   if (!body) throw new Error('the reader has no body');
   const { rendered } = readRenderedSegments(body);
@@ -66,7 +66,17 @@ describe('readRenderedSource', () => {
     const text = 'See [the sheet](project-file:runs.csv) and [another](project-file:other.csv).';
     const read = readRenderedSource(text, { attachmentName: 'runs.csv' }).rendered;
     expect(read.text).toBe('See runs.csv and another.');
-    expect(read).toEqual(readerText(text, 'runs.csv'));
+    expect(read).toEqual(readerText(text, { attachmentName: 'runs.csv' }));
+  });
+
+  it.each([
+    [false, 'One? [q2] Two? [q3] Three?'],
+    [true, 'One? Two? Three?'],
+  ])('reads a question after each list mark as the reader draws it, on shared findings = %s', (sharedFindings, words) => {
+    const text = '## Needs your word\n\n- [q1] One?\n\n* [q2] Two?\n\n+ [q3] Three?\n';
+    const read = readRenderedSource(text, { sharedFindings }).rendered;
+    expect(read.text.replace(/\s+/g, ' ')).toContain(words);
+    expect(read).toEqual(readerText(text, { sharedFindings }));
   });
 });
 

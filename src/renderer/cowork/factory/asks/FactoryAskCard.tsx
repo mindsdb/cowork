@@ -885,7 +885,8 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     || Boolean(editedTicket?.behind));
   /* The User story holds no text, and the user has typed none on the card, so
      Create waits. The card says so while it takes an answer: an edit on it or
-     on the work item's page turns Create on. */
+     on the work item's page turns Create on. While the card's fields aren't
+     open, the line names the ⋯ menu's item that opens them. */
   const storyEmpty = status === 'open' && ticket !== null && !storyText.trim() && !ticket.description.trim();
   const storyEmptyId = radioGroupId + '-story-empty';
   /* A draft PR ask's push and PR, which its card shows in full (DraftPrLines). */
@@ -1752,7 +1753,8 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
                 titleTooLong={titleTooLong} descriptionTooLong={descriptionTooLong} />
               : <LinearWritePreview write={linear} label={linearHeading} workItem={workItem} />)}
             {ticketBehind}
-            {storyEmpty && <p id={storyEmptyId} className="factory-ask__quiet">{t('asks.linear.storyEmpty')}</p>}
+            {storyEmpty && <p id={storyEmptyId} className="factory-ask__quiet">{editedTicket ? t('asks.linear.storyEmpty')
+              : t('asks.linear.storyEmptyEditClosed', { edit: t('asks.linear.edit'), menu: t('ui.actionBar.moreActions', { ns: 'shell' }) })}</p>}
             {/* A card can show the signed plan while the User story holds other text around it, which an edit then replaces. */}
             {editedTicket && <p className="factory-ask__quiet">{t(linear?.kind === 'ticket' && linear.replaces_story
               ? 'asks.linear.replacesStory' : 'asks.linear.savesToStory')}</p>}

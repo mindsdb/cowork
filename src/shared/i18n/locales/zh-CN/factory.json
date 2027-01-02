@@ -440,6 +440,7 @@
       "savesToStory": "对描述所做的编辑会保存到用户故事。",
       "replacesStory": "对描述所做的编辑会替换整个用户故事。",
       "storyEmpty": "用户故事为空。请在此处或工作项页面上添加文本。",
+      "storyEmptyEditClosed": "用户故事为空。请在“{menu}”中选择“{edit}”来添加文本，或在工作项页面上添加。",
       "status": "状态",
       "relation": "关联",
       "relations": {

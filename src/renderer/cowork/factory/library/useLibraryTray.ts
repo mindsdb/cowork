@@ -48,7 +48,7 @@ import type { useAgentResume } from '../resume/AgentResume';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { ReaderTray } from './trayReader';
 import { hasOpenPageEdit, storeOpenPageEdit } from './PageEditor';
-import { readRenderedSource } from './renderedSource';
+import { readRenderedSource, type RenderedSourceOptions } from './renderedSource';
 import type { StoredBody } from './usePageSave';
 import { THREAD_CHANGED } from './threadModel';
 import { useWorktreeAuthority } from '../start/WorktreeCheck';
@@ -177,16 +177,14 @@ export type StoreFailure = (typeof STORE_FAILURES)[number];
 
 /* A version of the page as its open edit stored it, and what its rendered
    text needs beside the body. */
-interface StoredText extends StoredBody {
-  attachmentName?: string;
-}
+type StoredText = StoredBody & RenderedSourceOptions;
 
 /* The page's newest stored text once its open edit saved, null when no edit
    of it is open, or why the edit's words aren't stored. */
 export async function storeForSend(pageId: string): Promise<StoredText | null | StoreFailure> {
   const edit = await storeOpenPageEdit(pageId);
   if (!edit) return null;
-  if (edit.save === 'saved') return edit.stored && { ...edit.stored, attachmentName: edit.attachmentName };
+  if (edit.save === 'saved') return edit.stored && { ...edit.stored, attachmentName: edit.attachmentName, sharedFindings: edit.sharedFindings };
   return edit.save === 'newer' ? 'pageNewer' : 'pageUnsaved';
 }
 
@@ -1019,7 +1017,7 @@ export function useLibraryTray({
     const stored = await storeForSend(forPage);
     if (typeof stored === 'string') return stored;
     if (!stored || placements?.version === stored.version) return placements;
-    const { rendered } = readRenderedSource(stored.body, { attachmentName: stored.attachmentName });
+    const { rendered } = readRenderedSource(stored.body, stored);
     return placeTray(forPage, stored.version, rendered, notes.rows ?? NO_NOTES, sends.rows ?? []);
   }
 

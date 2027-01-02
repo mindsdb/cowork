@@ -440,6 +440,7 @@
       "savesToStory": "Une modification de la description est enregistrée dans la user story.",
       "replacesStory": "Une modification de la description remplace toute la user story.",
       "storyEmpty": "La user story est vide. Ajoutez son texte ici ou sur la page de l’élément de travail.",
+      "storyEmptyEditClosed": "La user story est vide. Choisissez « {edit} » dans « {menu} » pour ajouter son texte, ou ajoutez-le sur la page de l’élément de travail.",
       "status": "Statut",
       "relation": "Relation",
       "relations": {

@@ -1694,6 +1694,34 @@ it.each([false, true])('reopens the table and section links copied from embedded
   }
 });
 
+it.each([
+  ['the reader', true, true],
+  ['the reader', false, true],
+  ['the editor', true, false],
+  ['the editor', false, false],
+] as const)('marks the questions the sidecar reads in %s, on shared findings = %s', async (_surface, shared, readOnly) => {
+  const user = userEvent.setup();
+  const findings = { ...linkedPage('findings'), ...shared && { is_findings_document: true } };
+  const state = fixture([summary, findings]);
+  for (const page of [summary, findings]) if (readOnly) state.fileStates.set(page.page_id, 'unreadable');
+  state.bodies.set(findings.page_id, 'Intro.\n\n## Needs your word\n\n- [q1] One?\n\n* [q2] Two?\n\n+ [q3] Three?\n');
+  state.bodies.set(summary.page_id, '[To findings](library:' + findings.page_id + ')\n\n## Needs your word\n\n* [q1] Not shared?\n');
+  const { container } = render(<FactoryLibrary projects={[project]} serverOnline />);
+  const questions = () => [...container.querySelectorAll('li[data-needs-word="open"]')].map(item => item.textContent?.match(/\w+\?/)?.[0]);
+  const expected = shared ? ['One?', 'Two?', 'Three?'] : ['One?'];
+
+  await user.click(await screen.findByRole('button', { name: findings.title }));
+  await waitFor(() => expect(questions()).toEqual(expected));
+
+  /* A link from a page with its own rule opens the findings with theirs. */
+  await user.click(screen.getByRole('button', { name: 'Library' }));
+  await user.click(await screen.findByRole('button', { name: summary.title }));
+  const link = await screen.findByRole(readOnly ? 'button' : 'link', { name: 'To findings' });
+  expect(questions()).toEqual([]);
+  await user.click(link);
+  await waitFor(() => expect(questions()).toEqual(expected));
+});
+
 it('restores the position of each visit when Back reloads a page visited twice', async () => {
   const plan = linkedPage('plan');
   const state = fixture([summary, plan]);

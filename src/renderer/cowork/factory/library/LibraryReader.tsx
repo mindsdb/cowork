@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import { MarkdownContent, type ReaderAnnotation } from '../../components/markdown/MarkdownContent';
+import type { NeedsYourWordOptions } from '../../components/markdown/needsYourWord';
 import { ProjectFileCard } from './ProjectFileCard';
 import { ProjectFileLinkContext } from '../../components/markdown/markdownReader';
 import { useTranslation } from '../../../lib/i18n';
@@ -19,7 +20,7 @@ import './reader-contents.css';
 export const LINE_FLASH_MS = 2000;
 const FLASH_CLASS = 'library-reader-flash';
 
-export interface LibraryPageText {
+export interface LibraryPageText extends NeedsYourWordOptions {
   pageId: string;
   text: string;
   attachmentName?: string;
@@ -276,13 +277,13 @@ function keepReadingPlace(container: HTMLElement, column: HTMLElement, place: Pl
    links to another page load it through `loadPage` and name it to the host
    through `onShowPage`. */
 export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
-  pageId, text, attachmentName, path, version, line = null, heading = null, fallbackHeading = null, loadPage, loadRelativePage, initialScrollTop, onScrollPosition, onOpenPage,
+  pageId, text, attachmentName, sharedFindings, path, version, line = null, heading = null, fallbackHeading = null, loadPage, loadRelativePage, initialScrollTop, onScrollPosition, onOpenPage,
   onOpenRefusedPage, onOpenThread, navigation, navigationActive = true, visible = true, onDisplayPage, onShowPage = null, header, annotations, tray = null,
 }: LibraryReaderProps<TPage>) {
   const { t } = useTranslation('factory');
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState<LibraryPageText>({ pageId, text, attachmentName, path, version });
+  const [page, setPage] = useState<LibraryPageText>({ pageId, text, attachmentName, sharedFindings, path, version });
   const [target, setTarget] = useState<Target>({ line, heading, fallbackHeading, scrollTop: initialScrollTop, seq: 0 });
   const [linkNotice, setNotice] = useState<LinkNotice>(null);
   const { headings, ready, findHeading, active, jump, tailRef, contentsRef } = useReaderContents(scrollRef, bodyRef, page.pageId, page.text);
@@ -298,19 +299,19 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   // The host showing another page or line replaces whatever a link opened
   // (React's "adjust state when a prop changes"). A new version of the page
   // on screen keeps the reader's place.
-  const [shown, setShown] = useState({ pageId, text, attachmentName, path, version, line, heading, fallbackHeading, navigation });
+  const [shown, setShown] = useState({ pageId, text, attachmentName, sharedFindings, path, version, line, heading, fallbackHeading, navigation });
   const addressedAgain = shown.navigation !== navigation && (line !== null || heading !== null || initialScrollTop !== undefined);
-  if (addressedAgain || shown.pageId !== pageId || shown.text !== text || shown.attachmentName !== attachmentName || shown.path !== path
-    || shown.version !== version || shown.line !== line || shown.heading !== heading || shown.fallbackHeading !== fallbackHeading) {
+  if (addressedAgain || shown.pageId !== pageId || shown.text !== text || shown.attachmentName !== attachmentName || shown.sharedFindings !== sharedFindings
+    || shown.path !== path || shown.version !== version || shown.line !== line || shown.heading !== heading || shown.fallbackHeading !== fallbackHeading) {
     const targetChanged = addressedAgain || shown.line !== line || shown.heading !== heading || shown.fallbackHeading !== fallbackHeading;
-    setShown({ pageId, text, attachmentName, path, version, line, heading, fallbackHeading, navigation });
+    setShown({ pageId, text, attachmentName, sharedFindings, path, version, line, heading, fallbackHeading, navigation });
     if (targetChanged || (shown.pageId !== pageId && page.pageId !== pageId)) {
-      setPage({ pageId, text, attachmentName, path, version });
+      setPage({ pageId, text, attachmentName, sharedFindings, path, version });
       setTarget({ line, heading, fallbackHeading, scrollTop: initialScrollTop, seq: target.seq + 1 });
       setNotice(null);
     } else if (page.pageId === pageId) {
       // The host may adopt the page a link just opened, including its fragment.
-      setPage({ pageId, text, attachmentName, path, version });
+      setPage({ pageId, text, attachmentName, sharedFindings, path, version });
     }
   }
   const [surface] = useState(() => new ReaderSurface());
@@ -463,7 +464,7 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
                 <ProjectFileLinkContext.Provider value={renderFile}>
                   <LibraryImageContext.Provider value={pageImages}>
                     <ImageZoomProvider pageId={page.pageId} container={scrollRef}>
-                      <MarkdownContent text={page.text} reader readerPageId={page.pageId} onLibraryLink={openLink}
+                      <MarkdownContent text={page.text} reader readerPageId={page.pageId} sharedFindings={page.sharedFindings} onLibraryLink={openLink}
                         annotations={page.pageId === pageId && annotations?.length ? annotations : undefined} />
                     </ImageZoomProvider>
                   </LibraryImageContext.Provider>
