@@ -2044,7 +2044,7 @@ describe('the "+" on a work item\'s bar', () => {
     expect(start).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it("says the next step waits for the Linear ticket while Plan's Sign off left it due", async () => {
+  it("says the next step waits for the ticket choice after Plan's Sign off", async () => {
     state.work_items[0] = { ...state.work_items[0], flow_step: 'start_work', takes_linear_ticket: true,
       start_sign_off: { session_id: 'n1', linear_ticket_due: true } };
     state.sessions = state.sessions.map(session => (session.session_id === 'n1'
@@ -2054,7 +2054,7 @@ describe('the "+" on a work item\'s bar', () => {
     await linked();
     const menu = await openMenu('Fix the flaky login test');
     const start = await menu.findByRole('menuitem', { name: /^Start Build/ });
-    await waitFor(() => expect(start).toHaveTextContent('Start BuildAfter the Linear ticket'));
+    await waitFor(() => expect(start).toHaveTextContent('Start BuildAfter the ticket choice'));
     expect(start).toHaveAttribute('aria-disabled', 'true');
   });
 

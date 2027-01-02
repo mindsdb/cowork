@@ -20,7 +20,7 @@ const name = plan ? 'Plan' : 'Build';
 const session = '2ed04e18-0000-4000-8000-000000000001';
 const title = 'Add retry to the sync job';
 const item = workItem(1, { title, work_kind: 'feature', session_ids: [session], flow_step: stage,
-  sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }],
+  sources: params.has('linear') ? [] : [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }],
   agent_step: scene === 'refusal' ? 'plan' : scene === 'sub-issues' || scene === 'repeated' ? 'code' : 'sign_off' });
 const harness = params.get('harness') === 'codex' ? 'codex_tab' : 'claude_code';
 const member = agent(session, item.id, { name, flow_agent: stage, harness, state: 'needs_you', group: 'needs_you', line_code: null });
@@ -55,10 +55,12 @@ function sceneAsks(): FactoryAsk[] {
   switch (scene) {
     case 'ticket':
       return [opening('ticket', { kind: 'sign_off', source: 'sidecar', summary: draft,
-        handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, then: {
-          next_agent: 'build', send_back_to: 'start_work', goes_on: null,
-          next_pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
-        } } })];
+        handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, then: params.has('linear')
+          ? { next_agent: null, send_back_to: 'start_work', goes_on: 'linear_ticket', next_pick: null }
+          : {
+            next_agent: 'build', send_back_to: 'start_work', goes_on: null,
+            next_pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
+          } } })];
     case 'sub-issues':
       return [opening('sub-issues', { kind: 'reaches_people', source: 'sidecar', answerable_in: ['inbox'],
         summary: 'Sub-issues of NW-128 · Add retry to the sync job', linear_write: {
@@ -106,7 +108,7 @@ export function AskPage() {
   const asks = sceneAsks();
   const state = snapshot({ sessions: [member], work_items: [item], open_asks: asks });
   const entries = buildEntries(state);
-  if (scene === 'repeated' || scene === 'refusal' || params.has('repeated')) {
+  if (scene === 'repeated' || scene === 'refusal' || params.has('repeated') || params.has('stage')) {
     return <div style={{ minHeight: 470, padding: 18 }}>
       <WorkItemStageRow agent={member} entry={entries[0]} events={[]} live
         answers={<FactoryAskCards layout="rows" asks={asks} onAnswer={answer} onOpenAgent={nothing} onOpenTerminal={nothing}

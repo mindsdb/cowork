@@ -31,6 +31,7 @@ import { useSkillPreview, type SkillPreview } from '../skills/skillDependencies'
 import { DependencyChecks, holdsStart, holdsUnseenWarning, skillPreviewGate } from '../skills/DependencyChecks';
 import '../parts/parts.css';
 import './start-box.css';
+import '../inbox/prepared-start-card.css';
 
 export type RepositoryCheck = 'ready' | 'remote' | 'loading' | 'failed';
 
@@ -641,6 +642,7 @@ interface HostedStartProps extends StartCatalog {
      Start stays above it, such as a hand-off's folded summary. Details
      draws none. */
   underStart?: ReactNode;
+  inlineStart?: { suggester: ReactNode };
   /* The start line a card sends with Start and shows read-only, such as a
      coordinator proposal's that starts a hand-off: it must be one this
      harness takes. */
@@ -729,7 +731,7 @@ function refusalFixes(refusals: ReadonlyMap<string, RefusalAction | null>): Refu
 }
 
 export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, workKind, pick, onPick, ready, startOff, startable, claudeOnly = false,
-  freezePick, approvedPick, children, summary, handoff, underStart, startLine, models, modelMeta,
+  freezePick, approvedPick, children, summary, handoff, underStart, inlineStart, startLine, models, modelMeta,
   failureMessage, onBegin, onStart, onPendingConfirmed, heldRefusal, heldError, starting, retries = false, accepted = NO_CHECKS, pastWarnings = false, onReread, settingsFixed = false, details, asks = false }: HostedStartProps) {
   const { t } = useTranslation('factory');
   /* A change of harness waits for Codex's models, and Start waits for it. */
@@ -782,6 +784,24 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const [fix, ...otherFixes] = refusalFixes(refusals).map(({ label, onClick }) => ({ label, onClick: showWarning ?? onClick }));
   const notNow = handoff?.onNotNow ? { label: t('handoff.notNow'), disabled: busy || !handoff.canDefer,
     offReason: busy ? t('agentStart.offWhile', { agent }) : handoff.deferWaits, onClick: handoff.onNotNow } : null;
+  if (inlineStart) return <RefusalRegistryContext value={null}>
+    <div role="presentation" className="factory-ticket-start" onKeyDown={startKey}>
+      {summary}
+      <div className="factory-wi-prepared__rows">
+        <span className="factory-wi-prepared__label">{t('startBox.runsOn')}</span>
+        <div className="factory-wi-prepared__picks">{startPicks}</div>
+      </div>
+      {startNotes}
+      <div className="factory-wi-prepared__foot">
+        {inlineStart.suggester && <div className="factory-wi-prepared__line">{inlineStart.suggester}</div>}
+        <div className="ml-auto flex items-center gap-2">
+          {notNow && <Button type="button" size="sm" disabled={notNow.disabled} title={notNow.disabled ? notNow.offReason : undefined}
+            onClick={notNow.onClick}>{notNow.label}</Button>}
+          {startButton}
+        </div>
+      </div>
+    </div>
+  </RefusalRegistryContext>;
   if (details) return <RefusalRegistryContext value={registry}>
     <div role="presentation" className="factory-ask-details__start" onKeyDown={startKey}>
       <div className="factory-ask-details__panel" hidden={details.showChecks}>{details.lead}</div>

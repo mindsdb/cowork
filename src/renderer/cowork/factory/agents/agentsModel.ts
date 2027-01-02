@@ -226,6 +226,7 @@ function flowOf(entry: InboxEntry): readonly string[] {
 function rowStep(entry: InboxEntry, flow: readonly string[], agent: InboxAgent): RowStep {
   const step = shownStep(agent.flow_agent, entry.item.work_kind, agentStep(entry.item, entry.agents, agent));
   if (step !== null) {
+    if (agent.flow_agent === 'start_work' && step === 'create_ticket' && entry.item.no_ticket_at) return { kind: 'signed_off' };
     if (stopApproved(agent, step)) return null;
     const label = declaredLabel(agent.stage_steps, step);
     return { kind: 'step', step, ...(label && { label }) };

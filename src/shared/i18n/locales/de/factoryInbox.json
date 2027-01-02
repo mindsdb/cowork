@@ -515,6 +515,7 @@
       "share": "{share} %"
     },
     "activity": {
+      "noTicket": "{name} hat „Kein Ticket“ gewählt",
       "title": "Aktivität",
       "seeAll": "Alle anzeigen",
       "filters": "Anzeigen",
@@ -589,7 +590,7 @@
       "goPending": "{agent} startet bereits.",
       "running": "{agent} läuft noch.",
       "signOffRequired": "Geben Sie den Entwurf von {first} frei, bevor {agent} startet.",
-      "linearTicketDue": "{agent} wartet auf das Linear-Ticket. Bitten Sie {first} in seinem Tab oder Chat, das Ticket erneut anzuzeigen, oder führen Sie {first} erneut aus.",
+      "linearTicketDue": "{agent} wartet auf Ihre Entscheidung zum Ticket. Bitten Sie {first}, den Entwurf erneut zu zeigen, und wählen Sie „Ticket erstellen“ oder „Kein Ticket“.",
       "draftPrDue": "{agent} öffnet zuerst seinen PR-Entwurf.",
       "refused": "Cowork hat {agent} nicht gestartet."
     },
@@ -862,6 +863,7 @@
     "outOfRange": "Die Erinnerung konnte nicht gesetzt werden: Wähle eine Zeit zwischen jetzt und einem Jahr ab heute."
   },
   "stageRow": {
+    "signedOff": "{stage} freigegeben",
     "label": "Phase",
     "asks": "{stage} fragt:",
     "answer": "Antworten",

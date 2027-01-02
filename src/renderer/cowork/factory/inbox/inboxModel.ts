@@ -653,6 +653,11 @@ function workItem(value: unknown): InboxWorkItem {
   }
   stamp(row.created_at);
   stamp(row.updated_at);
+  if (row.ticket_creation_unconfirmed !== undefined) boolean(row.ticket_creation_unconfirmed);
+  if (row.no_ticket_at != null || row.no_ticket_by != null) {
+    stamp(row.no_ticket_at);
+    text(row.no_ticket_by);
+  }
   for (const key of ['flow_step', 'agent_step', 'work_kind', 'branch', 'due', 'notes_page_id', 'findings_page_id']) {
     optionalText(row[key]);
   }
@@ -1082,6 +1087,7 @@ export function parseLinearWrite(value: unknown): LinearWrite | undefined {
       return { ...team, kind, priority: priority(row.priority), ...linearTicketDraft(row),
         ...(row.story_version != null && { story_version: count(row.story_version) }),
         ...(row.replaces_story != null && { replaces_story: boolean(row.replaces_story) }),
+        ...(row.create_unavailable != null && { create_unavailable: boolean(row.create_unavailable) }),
         ...(row.published != null && { published: linearTicketDraft(row.published) }) };
     case 'sub_issues':
       return { ...team, kind, priority: priority(row.priority), parent: text(row.parent),

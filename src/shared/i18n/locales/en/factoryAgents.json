@@ -302,7 +302,7 @@
     "title": "Start an agent on this work item",
     "next": "Start {agent}",
     "after": "After {agent}’s sign-off",
-    "afterTicket": "After the Linear ticket",
+    "afterTicket": "After the ticket choice",
     "afterHandoff": "After {agent}’s hand-off",
     "starting": "Starting…",
     "checking": "Checking…",

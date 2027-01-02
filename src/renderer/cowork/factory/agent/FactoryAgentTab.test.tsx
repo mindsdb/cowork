@@ -319,7 +319,7 @@ describe('an agent in the workspace', () => {
 
   it.each([
     ['claude_code', 'Start build'],
-    ['codex_tab', 'Create ticket'],
+    ['codex_tab', 'Sign off and view ticket draft'],
   ] as const)('shows the whole Plan draft once in %s Chat and keeps its hand-off action %s', async (harness, action) => {
     const plan: HostedAgentInfo = { ...AGENT, flowAgent: 'start_work', harness };
     launch.agents.mockResolvedValue([plan]);
@@ -328,7 +328,7 @@ describe('an agent in the workspace', () => {
     const draft = ask('draft', { ...subject, kind: 'sign_off', opened_seq: 7,
       summary: '# Retry sync\n\n## Acceptance criteria\n\n- Resume the import',
       handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false,
-        then: { next_agent: action === 'Start build' ? 'build' : null, goes_on: action === 'Create ticket' ? 'linear_ticket' : null,
+        then: { next_agent: action === 'Start build' ? 'build' : null, goes_on: action === 'Sign off and view ticket draft' ? 'linear_ticket' : null,
           next_pick: null, send_back_to: 'start_work' } } });
     const approval = ask('approval', { ...subject, kind: 'plan_review', opened_seq: 6,
       handoff: { kind: 'plan', flow_agent: 'start_work', report_written: false }, summary: 'Confirm the plan.' });
@@ -414,11 +414,11 @@ describe('an agent in the workspace', () => {
     const inbox = { ...inboxWith(snapshot({ work_items: [work], sessions: [{ ...agentRow, flow_agent: 'start_work' }] })), asks: [draft], answer };
     render(<FactoryAgentTab {...props} inbox={inbox} receipt={plan} section="chat" />);
     const chat = within(await screen.findByTestId('hosted-chat'));
-    await userEvent.click(await chat.findByRole('button', { name: 'Create ticket' }));
+    await userEvent.click(await chat.findByRole('button', { name: 'Sign off and view ticket draft' }));
     const body = { decision: 'sign_off', opened_seq: 7 };
     expect(answer).toHaveBeenCalledExactlyOnceWith('draft', body);
     await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
-    expect(screen.getByRole('button', { name: 'Create ticket' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Sign off and view ticket draft' })).toBeDisabled();
     await act(async () => fail(new Error('disconnected')));
     const retry = await screen.findByRole('button', { name: 'Retry' });
     await userEvent.click(retry);
@@ -475,7 +475,11 @@ describe('an agent in the workspace', () => {
     const parts = within(container.querySelector<HTMLElement>('[data-factory-ask="parts"]')!);
     expect(parts.getByText('7 min')).toBeVisible();
     expect(parts.getByRole('listitem')).toHaveTextContent('a · Retry. Retry the fetch.');
-    expect(chat.getByText('Fix the retry')).toBeVisible();
+    const title = chat.getByRole('textbox', { name: 'Title' });
+    expect(title).toBeVisible();
+    expect(title).toHaveValue('Fix the retry');
+    expect(chat.getByRole('textbox', { name: 'Description' })).toHaveValue('Recover from a timeout.');
+    expect(chat.getByRole('button', { name: 'No ticket' })).toBeVisible();
     expect(chat.queryByText('Apply these changes in Linear?')).toBeNull();
     expect(container.querySelector('.factory-agent-tab__cards [data-factory-ask="update"]')).toBeVisible();
     await userEvent.click(parts.getByRole('button', { name: 'Not now' }));
@@ -2864,6 +2868,22 @@ describe("an agent's sign-off on its page", () => {
     await act(async () => {});
     expect(screen.queryAllByRole('group', { name: 'Continue Plan' })).toHaveLength(possible ? 1 : 0);
     expect(continueReads()).toHaveLength(possible ? 1 : 0);
+  });
+
+  it.each([false, true])('keeps the ticket step complete after Build was deferred (linked: %s)', async linked => {
+    const [opened, answered] = signedOff();
+    historyEvents = [opened, { ...answered, data: { ...answered.data, linear_ticket_due: true } }];
+    const plan = { ...idleReview, name: 'plan-12', flow_agent: 'start_work', harness: 'codex_engine' } as const;
+    renderPage(plan, { ...item, flow_step: 'start_work', agent_step: 'create_ticket', takes_linear_ticket: false,
+      no_ticket_at: minutesAgo(2), no_ticket_by: 'owner',
+      sources: linked ? [{ provider: 'linear', ref: 'NW-22', url: 'https://linear.app/northwind/issue/NW-22' }] : [] }, [], { section: 'chat' });
+    expect(await screen.findByText(signedLabel())).toBeVisible();
+    const choice = screen.getByText(linked ? 'Create the ticket' : 'No ticket');
+    expect(choice).toHaveAttribute('data-complete');
+    expect(choice.closest('li')).not.toHaveAttribute('aria-current');
+    expect(screen.queryByText(linked ? 'No ticket' : 'Create the ticket')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Continue Plan' })).toBeNull();
+    expect(continueReads()).toHaveLength(0);
   });
 
   it('offers no Continue once the sidecar says a turn of Review started since the answer', async () => {

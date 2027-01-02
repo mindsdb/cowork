@@ -10,6 +10,10 @@ import type { FactoryAsk } from './types';
    FactoryAskCard). */
 export const StageStartContext = createContext<HandoffStart | null>(null);
 
+/* The opening immediately after a signed Plan's No ticket choice. Its
+   Start settings appear inline under that work item's stage line. */
+export const TicketStartContext = createContext<FactoryAsk | null>(null);
+
 /** Whether the start that `stage` shows runs and answers `ask`. */
 export function answeredOnStage(stage: HandoffStart | null, ask: Pick<FactoryAsk, 'ask_id'>): boolean {
   return stage !== null && stage.end === null && stage.answers.includes(ask.ask_id);

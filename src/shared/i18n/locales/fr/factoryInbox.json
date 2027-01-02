@@ -515,6 +515,7 @@
       "share": "{share} %"
     },
     "activity": {
+      "noTicket": "{name} a choisi « Aucun ticket »",
       "title": "Activité",
       "seeAll": "Tout voir",
       "filters": "Afficher",
@@ -589,7 +590,7 @@
       "goPending": "{agent} est déjà en train de démarrer.",
       "running": "{agent} est toujours en cours d’exécution.",
       "signOffRequired": "Validez le brouillon de {first} avant que {agent} ne démarre.",
-      "linearTicketDue": "{agent} attend le ticket Linear. Demandez à {first} d’afficher à nouveau le ticket, dans son onglet ou son chat, ou relancez {first}.",
+      "linearTicketDue": "{agent} attend votre décision concernant le ticket. Demandez à {first} de réafficher le brouillon, puis choisissez « Créer le ticket » ou « Aucun ticket ».",
       "draftPrDue": "{agent} ouvre d’abord sa PR brouillon.",
       "refused": "Cowork n’a pas démarré {agent}."
     },
@@ -862,6 +863,7 @@
     "outOfRange": "Impossible de programmer le rappel : choisissez une heure entre maintenant et dans un an."
   },
   "stageRow": {
+    "signedOff": "{stage} validé",
     "label": "Phase",
     "asks": "{stage} demande :",
     "answer": "Répondre",

@@ -373,6 +373,7 @@ export type LaunchedPick = Pick<InboxAgent, 'harness' | 'pick'>;
 export type CommentPage = { on: 'page'; title: string } | { on: 'description' } | { on: 'other' };
 
 export type ActivityEntry =
+  | { type: 'noTicket'; key: string; at: string; by: string; byYou: boolean }
   | { type: 'ask'; key: string; at: string; ask: FactoryAsk; agent: InboxAgent | undefined }
   | { type: 'launch'; key: string; at: string; agent: EntryAgent; launched: LaunchedPick }
   | { type: 'finish'; key: string; at: string; agent: EntryAgent | undefined }
@@ -394,7 +395,7 @@ export type ActivityEntry =
   | { type: 'created'; key: string; at: string; agent: InboxAgent | undefined };
 
 const FILTER_OF: Readonly<Record<ActivityEntry['type'], ActivityFilter | null>> = {
-  ask: 'asks', launch: 'agents', finish: 'agents', stop: 'agents', end: 'agents', comment: 'comments', todoComment: 'comments',
+  noTicket: 'asks', ask: 'asks', launch: 'agents', finish: 'agents', stop: 'agents', end: 'agents', comment: 'comments', todoComment: 'comments',
   finding: 'findings', description: 'description', created: null,
 };
 
@@ -574,7 +575,7 @@ export function pageAgent(page: Pick<PageSummary, 'writer_session_id' | 'writer_
    null on the desktop, whose events are all its one person's. */
 export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks' | 'sessions'>, findings: readonly PageSummary[],
   description: readonly DescriptionChange[], creator?: InboxAgent, history: ActivityHistory = NO_HISTORY,
-  reader: string | null = null): ActivityEntry[] {
+  reader: string | null = null, readerName?: string | null): ActivityEntry[] {
   const agents = new Map(entry.agents.map(agent => [agent.session_id, agent]));
   const past = historyEntries(history, agents, pageId => commentPage(entry.item, findings, pageId), reader);
   const launched = new Set(history.events.flatMap(event => (event.kind === 'session.launching' && event.session_id ? [event.session_id] : [])));
@@ -585,7 +586,11 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
      Failed or Interrupted row stays so at that end (session_state.py). */
   const asks = everyAsk(entry);
   const endedCards = new Map(asks.flatMap(ask => (isEndedCard(ask) && ask.session_id ? [[ask.session_id, ask] as const] : [])));
+  const { no_ticket_at: chosenAt, no_ticket_by: chosenBy } = entry.item;
+  const byYou = reader === null || reader === chosenBy;
   const entries: ActivityEntry[] = [
+    ...(chosenAt && chosenBy ? [{ type: 'noTicket' as const, key: 'noTicket', at: chosenAt,
+      by: byYou && readerName ? readerName : chosenBy, byYou }] : []),
     ...asks.filter(ask => !isEndedCard(ask)).map((ask): ActivityEntry => ({ type: 'ask', key: 'ask:' + ask.ask_id,
       at: ask.opened_at, ask, agent: ask.session_id ? agents.get(ask.session_id) : undefined })),
     ...entry.agents.flatMap((agent): ActivityEntry[] => {

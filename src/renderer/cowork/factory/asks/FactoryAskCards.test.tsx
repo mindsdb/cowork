@@ -2675,7 +2675,7 @@ describe('a sign-off that says what it leads to', () => {
     ['Review next', 'build', { next_agent: 'review' }, 'Start review'],
     ['Answer next', 'start_work', { next_agent: 'answer' }, 'Start answer'],
     ['a draft PR', 'build', { next_agent: null, goes_on: 'draft_pr' }, 'Open draft PR'],
-    ['a Linear ticket', 'start_work', { next_agent: null, goes_on: 'linear_ticket' }, 'Create ticket'],
+    ['a Linear ticket', 'start_work', { next_agent: null, goes_on: 'linear_ticket' }, 'Sign off and view ticket draft'],
     ["Review's own work", 'review', { next_agent: null, goes_on: 'own_work' }, 'Sign off'],
     ["PR review's own work", 'pr_review', { next_agent: null, goes_on: 'own_work', send_back_to: null }, 'Post review'],
     ["another agent's own work", 'build', { next_agent: null, goes_on: 'own_work' }, 'Sign off'],
@@ -2939,7 +2939,7 @@ describe('a sign-off that says what it leads to', () => {
       expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { ...answer, description: 'Keep retries bounded.', story_version: 2 });
       expect(await screen.findByRole('alert')).toHaveTextContent(/^This card was out of date, so no ticket was created\./);
       view.rerender(noted([ticketAsk('Keep retries bounded. Log each retry.', 3)]));
-      expect(screen.getByText('Keep retries bounded. Log each retry.')).toBeVisible();
+      expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('Keep retries bounded. Log each retry.');
       expect(onAnswer).toHaveBeenCalledOnce();
       await create();
       await waitFor(() => expect(onAnswer).toHaveBeenLastCalledWith('first',
@@ -2964,10 +2964,10 @@ describe('a sign-off that says what it leads to', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
-    it('saves nothing for Not now on the ticket', async () => {
+    it('saves nothing for No ticket on the ticket', async () => {
       render(noted([ticketAsk('Keep retries bounded.', 2)]));
-      await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
-      expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'deny' });
+      await userEvent.click(screen.getByRole('button', { name: 'No ticket' }));
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'no_ticket' });
       expect(saveOpenPageEdit).not.toHaveBeenCalled();
     });
 

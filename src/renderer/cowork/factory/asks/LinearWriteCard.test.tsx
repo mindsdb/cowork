@@ -5,7 +5,8 @@ import { changeLocale } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
 import { FactoryAskCard } from './FactoryAskCard';
 import { FactoryAskCards } from './FactoryAskCards';
-import { ask } from '../inbox/inboxFixtures';
+import { ask, snapshot, workItem } from '../inbox/inboxFixtures';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { parseLinearWrite } from '../inbox/inboxModel';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { ticketEditOn } from './askDrafts';
@@ -58,7 +59,7 @@ describe('Linear write approval', () => {
     const [agentCard, inboxCard] = screen.getAllByRole('article');
     const [agent, inbox] = [within(agentCard), within(inboxCard)];
     expect(agent.getByText('Team: ENG · Priority: Urgent')).toBeVisible();
-    expect(inbox.getByText(ticket.description)).toBeVisible();
+    expect(inbox.getByRole('textbox', { name: 'Description' })).toHaveValue(ticket.description);
     await pickMore('Edit the draft', agentCard);
     expect(agent.getByRole('textbox', { name: 'Title' })).toHaveFocus();
     await userEvent.clear(agent.getByRole('textbox', { name: 'Title' }));
@@ -75,6 +76,43 @@ describe('Linear write approval', () => {
       decision: 'allow_once', title: 'Edited title', description: 'Keep retries bounded.\nSecond line.',
     });
   });
+
+  it.each([false, true])('sends exactly the visible single-line title (edited description: %s)', async edited => {
+    const answer = vi.fn();
+    const write = { ...ticket, title: 'Retry\r\nthe\nsync', description: 'One\nTwo' };
+    render(list(write, answer, { work_item_id: 'multiline-' + edited }));
+    const title = screen.getByRole('textbox', { name: 'Title' }) as HTMLInputElement;
+    expect(title).toHaveValue('Retry the sync');
+    if (edited) setField('Description', 'Three\nFour');
+    await userEvent.click(screen.getByRole('button', CREATE));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('write', {
+      decision: 'allow_once', title: title.value, description: edited ? 'Three\nFour' : write.description,
+    });
+  });
+
+  it('ties edits to the reviewed story revision and requires a description before replacing the story', async () => {
+    const answer = vi.fn();
+    const opening = (story_version: number) => list({ ...ticket, story_version, replaces_story: true }, answer, { work_item_id: 'story' });
+    const { rerender } = render(opening(1));
+    setField('Description', '   ');
+    expect(screen.getByText('An edit of the description replaces the whole User story.')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Description' })).toBeRequired();
+    expect(screen.getByRole('textbox', { name: 'Description' })).toBeInvalid();
+    expect(screen.getByRole('button', CREATE)).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'No ticket' })).toBeEnabled();
+    setField('Description', 'Edit based on the old story.');
+    rerender(opening(2));
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('Edit based on the old story.');
+    expect(screen.getByRole('button', CREATE)).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Use the User story’s text' }));
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue(ticket.description);
+    setField('Description', 'Edit based on the latest story.');
+    await userEvent.click(screen.getByRole('button', CREATE));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('write', {
+      decision: 'allow_once', title: ticket.title, description: 'Edit based on the latest story.', story_version: 2,
+    });
+  });
+
   it('displays every proposed part on one card, then denies the group', async () => {
     const answer = vi.fn();
     render(list(parts, answer));
@@ -174,9 +212,48 @@ describe('what a Linear card shows', () => {
 });
 
 describe("a Linear card's keys and buttons", () => {
-  it('denies a ticket on Not now', async () => {
+  it('sends the main ticket choice alone even with unsent edits', async () => {
     const answer = vi.fn();
-    render(list(ticket, answer));
+    render(list(ticket, answer, { work_item_id: 'without-ticket' }));
+    expect(screen.getByText(/Choose “No ticket” to continue to Build.*later in Properties/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
+    setField('Title', '');
+    expect(screen.getByRole('button', CREATE)).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'No ticket' }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'no_ticket' });
+  });
+
+  it('leaves the ticket choice to the person in Auto and names the actual successor', () => {
+    const answer = vi.fn();
+    const item = workItem(8, { mode: 'auto', work_kind: 'debug', flow_step: 'start_work' });
+    render(<InboxSnapshotProvider value={snapshot({ work_items: [item] })}>
+      <FactoryAskCard ask={linearAsk(ticket, { work_item_id: item.id })} workItemMode="auto"
+        onAnswer={answer} onOpenTerminal={vi.fn()} announce={false} />
+    </InboxSnapshotProvider>);
+    expect(screen.getByText(/No ticket” to continue to Debug.*needs you in Auto/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'No ticket' })).toBeEnabled();
+    expect(screen.getByRole('button', CREATE)).toBeEnabled();
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it.each([['No ticket', 'no_ticket'], ['Cancel', 'deny']])('allows %s without publishing when Linear needs setup', async (name, decision) => {
+    const answer = vi.fn();
+    const write = { ...ticket, create_unavailable: true };
+    expect(parseLinearWrite(write)).toEqual(write);
+    render(list(write, answer, { work_item_id: 'unavailable' }));
+    expect(screen.getByText(/Check the Linear account and team/)).toBeVisible();
+    expect(screen.queryByRole('button', CREATE)).toBeNull();
+    screen.getByRole('article').focus();
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    expect(answer).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision });
+  });
+
+  it('keeps Not now on updates', async () => {
+    const answer = vi.fn();
+    render(list(update, answer));
+    expect(screen.queryByRole('button', { name: 'No ticket' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'deny' });
   });
@@ -209,7 +286,7 @@ describe("a Linear card's keys and buttons", () => {
 
   it("points every button at the line that names the agent's earlier ask while that ask holds the card", async () => {
     render(list(ticket, vi.fn(), { session_id: 'b1', queue_blocked: true }));
-    for (const name of ['Create the ticket', 'Not now']) {
+    for (const name of ['Create the ticket', 'No ticket']) {
       const button = screen.getByRole('button', { name });
       expect(button).toBeDisabled();
       expect(button).toHaveAccessibleDescription('Answer Build’s earlier ask first.');
@@ -226,8 +303,7 @@ describe("a Linear card's keys and buttons", () => {
     await pickMore('Edit the draft');
     setField('Title', 'My title');
     await pickMore('Use the User story’s text');
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.getByText(ticket.title)).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue(ticket.title);
     expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', CREATE));
     expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'allow_once', title: ticket.title, description: ticket.description });
@@ -284,15 +360,11 @@ describe("a ticket's edited text", () => {
 
     /* Other words are another proposal, so the card shows them. */
     rerender(cards([opening('call-3', 47, { ...ticket, title: 'Retry the import' })]));
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.getByText('Retry the import')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Retry the import');
   });
 
-  /* Linear can still refuse a create the sidecar accepted, and a card that
-     changed under the user (linear_changed) asks for Not now and a new card,
-     so the agent may show the same words again, also from a Plan that runs
-     again on the signed draft. */
-  it.each(['Create the ticket', 'Not now'])("stays after %s is accepted, for the same proposal's next card from any session", async name => {
+  /* A later card with the same proposal can still show the user's edits. */
+  it.each(['Create the ticket', 'No ticket'])("stays after %s is accepted, for the same proposal's next card from any session", async name => {
     const answer = vi.fn(async () => {});
     const opening = (sessionId: string, openedSeq: number) =>
       list(ticket, answer, { session_id: sessionId, work_item_id: 'sent-' + name, opened_seq: openedSeq });
@@ -320,9 +392,8 @@ describe("a ticket's edited text", () => {
       rerender(opening(shownNext, openedSeq));
     }
     expect(answer).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ title: ticket.title }));
-    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull();
-    expect(screen.getByText(ticket.title)).toBeVisible();
-    expect(screen.queryByText('My title')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue(ticket.title);
+    expect(screen.queryByDisplayValue('My title')).toBeNull();
   });
 
   it.each([
@@ -343,9 +414,33 @@ describe("a ticket's edited text", () => {
     expect(field).toBeInvalid();
   });
 
+  it.each([['Cancel', 'deny'], ['No ticket', 'no_ticket']])('lets the owner answer a stale card with %s', async (name, decision) => {
+    const answer = vi.fn().mockRejectedValueOnce(new AskAnswerRefused(409, null, null, 'linear_changed'));
+    render(list(ticket, answer, { work_item_id: 'stale-' + decision }));
+    setField('Description', 'An edit');
+    await userEvent.click(screen.getByRole('button', CREATE));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/This card was out of date, so no ticket was created/);
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('An edit');
+    expect(screen.queryByRole('button', CREATE)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'No ticket' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name }));
+    expect(answer).toHaveBeenCalledTimes(2);
+    expect(answer).toHaveBeenLastCalledWith('write', { decision });
+  });
+
+  it('keeps Not now on a stale update', async () => {
+    const answer = vi.fn().mockRejectedValueOnce(new AskAnswerRefused(409, null, null, 'linear_changed'));
+    render(list(update, answer));
+    await userEvent.click(screen.getByRole('button', { name: 'Update the issue' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/ask the agent to show the latest draft/i);
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(answer).toHaveBeenLastCalledWith('write', { decision: 'deny' });
+  });
+
   it.each([
     [422, 'linear_text_refused', /Shorten it, or take out anything that looks like a password or a key/],
-    [409, 'linear_changed', /This card was out of date, so no ticket was created\. If the User story changed, the card now shows its new text/],
     [409, 'page_file_link', /The User story’s file is a link, so Cowork can’t save this text to it\./],
   ] as const)('stays in the form after a %i %s, whose message says what to do', async (status, reason, words) => {
     render(list(ticket, async () => { throw new AskAnswerRefused(status, null, null, reason); }, { work_item_id: reason }));
@@ -371,7 +466,7 @@ describe("a ticket's card whose User story changes", () => {
     const answer = vi.fn();
     const { rerender } = render(list(story('First text.', 3), answer, { work_item_id: 'follows' }));
     rerender(list(story('Second text.', 4), answer, { work_item_id: 'follows' }));
-    expect(screen.getByText('Second text.')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('Second text.');
     expect(screen.queryByRole('alert')).toBeNull();
     /* Nothing is edited, so no line speaks of an edit. */
     expect(screen.queryByText(SAVES)).toBeNull();
@@ -431,8 +526,7 @@ describe("a ticket's card whose User story changes", () => {
     rerender(list(story('Third text.', 5), answer, { work_item_id: 'takes' }));
     expect(screen.getByRole('alert')).toHaveTextContent(BEHIND);
     await userEvent.click(screen.getByRole('button', { name: 'Use the User story’s text' }));
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.getByText('Third text.')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('Third text.');
     await userEvent.click(screen.getByRole('button', CREATE));
     expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'allow_once', title: ticket.title, description: 'Third text.', story_version: 5 });
   });
@@ -492,7 +586,7 @@ describe('a closed Linear ask', () => {
   it.each([
     ['create_ticket', ticket, 'Ticket approved', 'go'], ['create_sub_issues', parts, 'Sub-issues approved', 'go'],
     ['update_issue', update, 'Update approved', 'go'], ['allow_once', update, 'Update approved', 'go'],
-    ['not_now', ticket, 'Not now', 'held'], ['deny', ticket, 'Not now', 'held'],
+    ['no_ticket', ticket, 'No ticket', 'go'], ['not_now', ticket, 'Not now', 'held'], ['deny', ticket, 'Not now', 'held'],
   ] as const)('reads its decision %s in the History in its own words and color', (decision, write, words, tone) => {
     row(closed(write, { decision }));
     expect(chip()).toHaveTextContent(new RegExp(`^${words}$`));
@@ -501,7 +595,7 @@ describe('a closed Linear ask', () => {
 
   it.each([
     ['create_ticket', ticket, 'Ticket approved by you'], ['create_sub_issues', parts, 'Sub-issues approved by you'],
-    ['update_issue', update, 'Update approved by you'], ['not_now', ticket, 'You chose Not now'],
+    ['update_issue', update, 'Update approved by you'], ['no_ticket', ticket, 'You chose No ticket'], ['not_now', ticket, 'You chose Not now'],
   ] as const)('reads its decision %s on its card as who decided what', (decision, write, words) => {
     render(<FactoryAskCard ask={closed(write, { decision })} agent="Build" onAnswer={vi.fn()} onOpenTerminal={vi.fn()} announce={false} />);
     expect(screen.getByRole('article').querySelector('.factory-ask__line')).toHaveTextContent('Build · ' + words);

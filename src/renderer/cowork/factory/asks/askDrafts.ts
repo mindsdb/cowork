@@ -13,7 +13,7 @@
  * close while the user still writes, as when the agent's tool call runs out
  * of time, and the agent then asks again under a new opening. Linear can
  * still refuse a create the sidecar accepted, and a card that changed under
- * the user (linear_changed) can ask for Not now and a new card. A Plan that
+ * the user (linear_changed) can be dismissed for a new card. A Plan that
  * runs again proposes its ticket from a session of its own. So the draft
  * belongs to its work item, which has one ticket, and its card's title
  * (ticketKey), and the next card with that title opens on it, whichever
@@ -40,6 +40,7 @@ class DraftStore<T> {
  * that the edit started from. */
 export interface TicketEdit extends LinearTicketDraft {
   from: string;
+  fromVersion?: number;
 }
 
 /** A ticket's edit as a card draws it. `behind` says that the User story
@@ -51,9 +52,9 @@ export interface TicketEditShown extends LinearTicketDraft {
 /** `edit` on a card whose description now reads `story`. A description the
  * user hasn't changed follows the card's, and one that holds the card's text
  * already has every change. The user's own words stay as they are. */
-export function ticketEditOn(edit: TicketEdit, story: string): TicketEditShown {
+export function ticketEditOn(edit: TicketEdit, story: string, version?: number): TicketEditShown {
   const own = edit.description !== edit.from && edit.description !== story;
-  return { title: edit.title, description: own ? edit.description : story, behind: own && edit.from !== story };
+  return { title: edit.title, description: own ? edit.description : story, behind: own && (edit.from !== story || edit.fromVersion !== version) };
 }
 
 const ticketDrafts = new DraftStore<TicketEdit>(true);
@@ -63,6 +64,11 @@ const planRows = new DraftStore<PlanRows>();
 
 function draftKey(ask: Pick<FactoryAsk, 'project_id' | 'storeEpoch' | 'ask_id' | 'opened_seq'>): string {
   return JSON.stringify([ask.project_id, ask.storeEpoch ?? null, askProjectionKey(ask)]);
+}
+
+/* The sidecar's models count Unicode code points. */
+export function overLimit(text: string, max: number): boolean {
+  return text.length > max && Array.from(text).length > max;
 }
 
 /* What a ticket's draft belongs to, through every opening of the same

@@ -82,12 +82,14 @@ interface FocusRequest {
   ask: FactoryAsk;
 }
 
-export function AgentSteps({ steps, definitions, current, signOff, onOpenAsk }: {
+export function AgentSteps({ steps, definitions, current, signOff, ticketDone, noTicketAt, onOpenAsk }: {
   /* The agent's steps, in their order. */
   steps: readonly string[];
   definitions?: readonly StageStepDefinition[];
   /* The step the agent is at, or null when the page marks none. */
   current: string | null;
+  ticketDone?: boolean;
+  noTicketAt?: string | null;
   signOff: Pick<AgentSignOff, 'waitingAsk' | 'signedOffAt' | 'waitingStep' | 'approvedStops'>;
   /* Reveals the ask's card, showing the section that holds it. */
   onOpenAsk: (ask: FactoryAsk) => void;
@@ -114,6 +116,8 @@ export function AgentSteps({ steps, definitions, current, signOff, onOpenAsk }: 
   const doneBefore = current ? steps.indexOf(current) : signedAt && !waitingAsk ? steps.indexOf('sign_off') : -1;
   const locale = currentLocale();
 
+  const answered = (name: string) => (name === 'create_ticket' && ticketDone) || signOff.approvedStops?.has(name) === true;
+
   function step(name: string, index: number) {
     const label = declaredLabel(definitions, name) ?? translateInbox('steps.' + name);
     const pending = name === 'sign_off' ? waitingAsk : signOff.waitingStep?.skill_step_id === name ? signOff.waitingStep : undefined;
@@ -126,20 +130,25 @@ export function AgentSteps({ steps, definitions, current, signOff, onOpenAsk }: 
         <b>{label}</b>{translateInbox(workWordKey('needs_you'))}<ChevronRight aria-hidden size={12} />
       </button>;
     }
+    if (name === 'create_ticket' && noTicketAt) {
+      return <span className="factory-agent-tab__step" data-complete title={dateTitle(noTicketAt, locale)}>
+        <Check aria-hidden size={12} />{t('asks.linear.noTicket')}
+      </span>;
+    }
     if (name === 'sign_off' && signedAt) {
       return <span className="factory-agent-tab__step" data-complete
         title={dateTitle(signedAt, locale)}>
         <Check aria-hidden size={12} />{t('agent.signOffStep.signedOff', { time: dayLabel(signedAt, now, locale) })}
       </span>;
     }
-    const complete = index < doneBefore || signOff.approvedStops?.has(name) === true;
+    const complete = index < doneBefore || answered(name);
     return <span className="factory-agent-tab__step" data-complete={complete || undefined}>
       {complete && <Check aria-hidden size={12} />}{label}
     </span>;
   }
 
   return <ol ref={list} className="factory-agent-tab__steps">{steps.map((name, index) =>
-    <li key={name} aria-current={name === current && !signOff.approvedStops?.has(name) ? 'step' : undefined}>
+    <li key={name} aria-current={name === current && !answered(name) ? 'step' : undefined}>
       {index > 0 && <ArrowRight aria-hidden size={12} />}
       {step(name, index)}
     </li>)}</ol>;

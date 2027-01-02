@@ -405,8 +405,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const account = useAccountUser();
   /* Until the account loads, no Stop in org mode reads as the user's. */
   const reader = useOrgMode() ? account?.sub ?? '' : null;
-  const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends, comments }, reader),
-    [entry, findings, description.value, creator, events, sends, comments, reader]);
+  const readerName = account?.name ?? account?.username;
+  const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends, comments }, reader, readerName),
+    [entry, findings, description.value, creator, events, sends, comments, reader, readerName]);
   /* A comment's mark is the signed-in user's initials. */
   const userInitials = account ? accountInitials(account) : '';
   /* The controls (WorkItemControls): Start, sign-off by hand and a Draft's
@@ -636,7 +637,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                     ticket={item.sources.find(source => source.provider === 'linear')?.ref} agents={entry.agents}
                     onOpenFinding={openFinding} refresh={fileRead} visible={visible} connected={connected} />}
                   <PanelCard title={t('workItemPage.cards.properties')} open={propertiesOpen} onOpenChange={setPropertiesOpen}>
-                    <WorkItemProperties item={item} projectName={projectName?.(item.project_id)} creator={creator}
+                    <WorkItemProperties item={item} isOwner={reader === null || reader === item.owner_user_id} onTicketCreated={load?.retry}
+                      projectName={projectName?.(item.project_id)} creator={creator}
                       request={request} onRequestHandled={() => setRequest(null)} />
                   </PanelCard>
                   <PanelCard title={t('workItemPage.cards.stages')}><StagesCard rows={stageCardRows(entry)} /></PanelCard>

@@ -80,16 +80,17 @@ import { isRowStartKey } from '../asks/AskRow';
 import { focusAsk } from '../asks/focusAsk';
 import { StageAnswerContext, type StageAnswer } from '../asks/stageAnswer';
 import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
-import { StageStartContext } from '../asks/stageStart';
+import { StageStartContext, TicketStartContext } from '../asks/stageStart';
 import { StateDot } from '../parts';
 import { PauseStopButton } from '../PauseStopButton';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
-import { declaredLabel } from '../agentSteps';
+import { declaredLabel, skippedTicketAt } from '../agentSteps';
 import { agentButton, offersStop, STOP_LEFT_LINES, stopOptions } from './agentControl';
 import { NameFirstAgentContext } from './firstAgentName';
 import { isPreparedStart } from './PreparedStartCard';
 import type { AnswerRequest } from './WorkItemControls';
+import { signedOffAt } from './workItemControlView';
 import { dateTitle, partsCountWords, stepTimeLabel, stepWords } from './inboxLabels';
 import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './inboxModel';
 import { StartMenu, StartRepositories, startState, StartWords, useStageStart } from './StageStart';
@@ -200,6 +201,10 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
       {cardsSlot === undefined ? <div className="factory-stage-row" data-mode="none">{cards}</div> : cardsSlot && createPortal(cards, cardsSlot)}
     </>;
   }
+  /* Keep the same composer mounted while its Start checks run. */
+  const ticketStart = view.mode === 'resting' || view.mode === 'needs_you' || view.mode === 'working'
+    ? ticketHandOff(entry, view.agent, events) : null;
+  const ticketChoice = !shownStart ? ticketStart : null;
   const stage = agentTitle(t, view.agent);
   /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
   const { parts } = entry.progress;
@@ -273,7 +278,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   } else {
     const workingSteps = view.mode === 'working' ? view.expandedSteps : undefined;
     line = <div className="factory-stage-row__line" data-ends={view.mode === 'ended' && stageLine ? 'ended' : undefined}>
-      <p className="factory-stage-row__words">
+      {ticketChoice ? <TicketSteps {...ticketChoice} stage={stage} /> : <p className="factory-stage-row__words">
         <StateDot state={workDot(view.state, view.agent)} />
         <b className="factory-stage-row__stage">{stage}</b>
         {stepName && <><Dot />{workingSteps
@@ -283,7 +288,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
         {workingSteps && !stepName && <AllSteps steps={workingSteps} stage={stage} shown={null} stoppedWord={stoppedWord} working />}
         {parts && <span className="factory-stage-row__parts">{partsCountWords(t, parts)}</span>}
         {view.mode === 'ended' && <span className="factory-stage-row__why">{factoryT('handoff.ended', { agent: stage })}</span>}
-      </p>
+      </p>}
       {/* The key, which the asks line's actions share, keeps the button and
           the time a new Stop ignores presses when the agent asks as it pauses. */}
       <div key="actions" className="factory-stage-row__actions">
@@ -315,7 +320,9 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   const cards = <div className={view.mode === 'handoff' && !stageLine ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
     <StageAnswerContext.Provider value={stageAnswer}>
       <StageLineContext.Provider value={stageLine}>
-        <StageStartContext.Provider value={cardsStart}>{answers}</StageStartContext.Provider>
+        <StageStartContext.Provider value={cardsStart}>
+          <TicketStartContext.Provider value={ticketStart?.ask ?? null}>{answers}</TicketStartContext.Provider>
+        </StageStartContext.Provider>
       </StageLineContext.Provider>
     </StageAnswerContext.Provider>
   </div>;
@@ -325,13 +332,14 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
      region keeps its role and its place in the page's column. */
   const mode = shownStart ? 'start' : view.mode;
   const state = shownStart ? startState(shownStart.start) : view.state;
-  const stepsShow = !shownStart && view.mode !== 'working' && view.mode !== 'handoff';
+  const stepsShow = !shownStart && !ticketChoice && view.mode !== 'working' && view.mode !== 'handoff';
   return <div role="presentation" className="contents" onKeyDown={onKeyDown} {...keepsFocus}><div ref={row} className="factory-stage-row" data-mode={mode} data-state={state} role="region" aria-label={t('stageRow.label')} tabIndex={-1}>
     <p role="status" className="sr-only">{shownStart && !shownStart.start.end ? t('workItemPage.draft.starting', { agent: t('agents.' + shownStart.start.agent) }) : ''}</p>
     {line}
     {stageLine && !shownStart && view.mode === 'handoff' && <div ref={setLineUnder} className="factory-stage-row__under" />}
     {shownStart && <StartRepositories shown={shownStart} item={entry.item} />}
-    {stepsShow && <div className="factory-stage-row__steps-row">
+    {stepsShow && <div className="factory-stage-row__steps-row"
+      data-ticket-choice={(view.mode === 'asks' && view.ask.linear_write?.kind === 'ticket') || undefined}>
       <StepsLine steps={view.steps} stage={stage} stoppedWord={stoppedWord}
         onOpenStep={view.mode === 'asks' ? onOpenStep : undefined} />
     </div>}
@@ -370,6 +378,38 @@ function useKeptFocus(row: RefObject<HTMLDivElement | null>, startId: string | n
    first ask is open. */
 function waitingFirstAgent({ item, asks }: InboxEntry): FlowAgent | null {
   return isDraftTodo(item) || asks.some(isPreparedStart) ? firstAgentFor(openingKind(item)) : null;
+}
+
+/* The decision belongs to this signed Plan. A subsequent run, a redo,
+   and a linked issue must not inherit its Start line. */
+function ticketHandOff({ item, asks }: InboxEntry, agent: InboxAgent, events: readonly WorkItemEvent[]) {
+  const choice = skippedTicketAt(item);
+  const signOff = item.start_sign_off;
+  if (!choice || agent.flow_agent !== 'start_work' || signOff?.session_id !== agent.session_id || signOff.linear_ticket_due) return null;
+  const offer = asks.find(ask => ask.kind === 'next_agent' && ask.state === 'open' && ask.session_id === agent.session_id
+    && ask.handoff?.kind === 'next' && !ask.handoff.redo_of && !ask.handoff.sent_back);
+  if (!offer?.proposal) return null;
+  const signed = signedOffAt(events, agent.session_id);
+  return signed && Date.parse(signed) <= Date.parse(choice) ? { signed, choice, next: offer.proposal.flow_agent, ask: offer } : null;
+}
+
+function TicketSteps({ stage, signed, choice, next }: { stage: string; signed: string; choice: string; next: FlowAgent }) {
+  const { t } = useTranslation('factoryInbox');
+  return <div className="factory-stage-row__ticket">
+    <span className="factory-stage-row__step" data-mark="done">
+      <Check aria-hidden size={12} />{t('stageRow.signedOff', { stage })}<DoneAt at={signed} bare />
+    </span>
+    <span><ArrowRight aria-hidden size={12} />
+      <span className="factory-stage-row__step" data-mark="done">
+        <Check aria-hidden size={12} />{t('asks.linear.noTicket', { ns: 'factory' })}<DoneAt at={choice} bare />
+      </span>
+    </span>
+    <span><ArrowRight aria-hidden size={12} />
+      <span className="factory-stage-row__step" data-mark="needs_you" aria-current="step">
+        {t('workItemPage.start.button', { agent: t('agents.' + next) })}
+      </span>
+    </span>
+  </div>;
 }
 
 function Dot() {
@@ -510,7 +550,9 @@ function StepsLine({ steps, stage, stoppedWord, onOpenStep, opens = 'row' }: {
   const { t } = useTranslation('factoryInbox');
   const label = useStepLabel();
   const run = doneRun(steps);
-  const folded = run > 1 ? run : 0;
+  /* Keep the choice visible when the person defers the next Start. */
+  const beforeChoice = steps[run - 1]?.noTicket ? run - 1 : run;
+  const folded = beforeChoice > 1 ? beforeChoice : 0;
   const shown = steps.slice(folded);
   const room = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -542,7 +584,8 @@ function useStepLabel(): (step: StageStep) => string {
   const { t: factoryT } = useTranslation('factory');
   const now = useNow();
   const locale = currentLocale();
-  return step => step.mark === 'signed_off' && step.at
+  return step => step.noTicket ? factoryT('asks.linear.noTicket')
+    : step.mark === 'signed_off' && step.at
     ? factoryT('agent.signOffStep.signedOff', { time: stepTimeLabel(step.at, now, locale) })
     : step.label ?? t('steps.' + step.name, { defaultValue: stepWords(step.name) });
 }

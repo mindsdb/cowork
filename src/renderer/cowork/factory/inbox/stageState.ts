@@ -199,6 +199,7 @@ export function stopApproved(agent: InboxAgent, step: string | null, approved?: 
     or a declared stop the user approved (stopApproved). */
 export function stepAnswered({ item, agents }: Pick<InboxEntry, 'item' | 'agents'>): boolean {
   if (item.agent_step === 'sign_off') return item.done_stage_session !== null;
+  if (item.flow_step === 'start_work' && item.agent_step === 'create_ticket' && item.no_ticket_at) return true;
   const newest = newestAgentOfStep(item, agents);
   return !!newest && stopApproved(newest, item.agent_step);
 }

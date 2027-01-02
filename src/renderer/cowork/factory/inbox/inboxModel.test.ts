@@ -842,6 +842,7 @@ describe('the snapshot', () => {
 
     it.each([
       ticket, { ...ticket, story_version: 3 }, { ...ticket, story_version: 3, replaces_story: true },
+      { ...ticket, story_version: 3, create_unavailable: true },
       { ...ticket, team_name: 'Engineering', published: { title: 'Fix the login test', description: 'CI fails.' } },
       parts, { ...parts, team_name: 'Engineering' }, update, { ...update, team_name: 'Engineering' },
     ])('reads the whole change it approves (%j)', write => {
@@ -863,6 +864,7 @@ describe('the snapshot', () => {
     /* The card would offer a write it can't show. */
     it.each([
       { ...ticket, kind: 'comment' }, { ...ticket, team: '' }, { ...ticket, team_name: 7 }, { ...ticket, title: '' }, { ...ticket, description: null },
+      { ...ticket, create_unavailable: 'true' },
       { ...ticket, priority: 5 }, { ...ticket, story_version: '3' }, { ...ticket, replaces_story: 'true' }, { ...ticket, published: 'CI fails.' }, { ...ticket, published: { title: 'Fix the login test' } },
       { ...parts, priority: undefined }, { ...parts, parent: undefined }, { ...parts, parts: [] }, { ...parts, parts: [{ ...parts.parts[0], label: '' }] },
       { ...update, issue: null }, { ...update, changes: [] }, { ...update, changes: [{ ...status, label: 'assignee' }] },
@@ -873,6 +875,19 @@ describe('the snapshot', () => {
     ])('rejects a write out of shape (%j)', write => {
       expect(() => parseLinearWrite(write)).toThrow(MalformedBody);
     });
+  });
+
+  it('reads the optional no-ticket choice only as a timestamp and user together', () => {
+    const read = (fields: Record<string, unknown>) =>
+      parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), ...fields }] }).work_items[0];
+    const choice = { no_ticket_at: '2026-12-04T10:13:00Z', no_ticket_by: 'owner' };
+    expect(read({}).no_ticket_at).toBeUndefined();
+    expect(read({ no_ticket_at: null, no_ticket_by: null }).no_ticket_at).toBeNull();
+    expect(read(choice)).toMatchObject(choice);
+    expect(read({ ...choice, ticket_creation_unconfirmed: true }).ticket_creation_unconfirmed).toBe(true);
+    expect(() => read({ ...choice, ticket_creation_unconfirmed: 'true' })).toThrow(MalformedBody);
+    expect(() => read({ ...choice, no_ticket_by: null })).toThrow(MalformedBody);
+    expect(() => read({ ...choice, no_ticket_at: 'invalid' })).toThrow(MalformedBody);
   });
 
   it("reads the coordinator's notes for Plan as it wrote them, also with no suggestion, and none from an older sidecar", () => {

@@ -694,6 +694,35 @@ describe('the stage row', () => {
     });
   });
 
+  it('shows the signed Plan and No ticket before the existing Build start card, only for that hand-off', () => {
+    const plan = agent('plan', ID, { flow_agent: 'start_work', name: 'Plan', state: 'done', group: 'ended' });
+    const entry = entryOf(plan, { flow_step: 'start_work', agent_step: 'create_ticket', start_sign_off: { session_id: 'plan', linear_ticket_due: false },
+      no_ticket_at: minutesAgo(1), no_ticket_by: 'owner' });
+    const next = ask('next', { kind: 'next_agent', session_id: 'plan', work_item_id: ID, opened_seq: 7,
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+      proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+        start_line: 'Build the fix.', proposed_by_session_id: null, proposed_by_name: null } });
+    const base = { session_id: 'plan', work_item_id: ID, harness: 'claude_code', source: 'sidecar', at: minutesAgo(2) } as const;
+    const events: WorkItemEvent[] = [
+      { ...base, seq: 1, kind: 'ask.opened', data: { ask_id: 'sign', kind: 'sign_off' } },
+      { ...base, seq: 2, kind: 'ask.answered', data: { ask_id: 'sign', decision: 'sign_off' } },
+    ];
+    const { rerender } = show({ entry: { ...entry, asks: [next] }, agent: plan, events });
+    expect(region()).toHaveTextContent(/Plan signed off.*No ticket.*Start Build/);
+    expect(screen.getByTestId('answers')).toBeVisible();
+    rerender(<WorkItemStageRow entry={entry} agent={plan} events={events} answers={ANSWERS} live />);
+    expect(region()).not.toHaveTextContent(/Start Build|Create the ticket/);
+    const choice = within(region()).getByText('No ticket');
+    expect(choice).toHaveAttribute('data-mark', 'done');
+    expect(choice.closest('li')).not.toHaveAttribute('aria-current');
+    const linked = { ...entry, item: { ...entry.item, sources: [
+      { provider: 'linear', ref: 'NW-22', url: 'https://linear.app/northwind/issue/NW-22' } as const,
+    ] } };
+    rerender(<WorkItemStageRow entry={linked} agent={plan} events={events} answers={ANSWERS} live />);
+    expect(region()).not.toHaveTextContent(/No ticket|Create the ticket/);
+    expect(region().querySelector('[aria-current="step"]')).toBeNull();
+  });
+
   it('offers Resume on a stopped stage, over its steps', () => {
     const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume', line_code: null });
     show({ entry: entryOf(stopped), agent: stopped });

@@ -486,6 +486,16 @@ describe('workItemGroups', () => {
     expect(steps({ agent_step: 'picks' }).at(-1)).toEqual(['answer-5', { kind: 'step', step: 'answer' }]);
   });
 
+  it.each([false, true])('keeps Plan signed off while Build waits after No ticket (linked: %s)', linked => {
+    const plan = agent('sw-5', workItemUuid(5), { ...startWork, group: 'idle', state: 'idle', line_code: 'idle' });
+    const item = workItem(5, { flow_step: 'start_work', agent_step: 'create_ticket', session_ids: [plan.session_id],
+      no_ticket_at: new Date(NOW).toISOString(), no_ticket_by: 'owner',
+      sources: linked ? [{ provider: 'linear', ref: 'NW-22', url: 'https://linear.app/northwind/issue/NW-22' }] : [] });
+    const entries = buildEntries(snapshot({ sessions: [plan], work_items: [item] }), NOW);
+    expect(entries[0].progress.step).toBeNull();
+    expect(workItemGroups([plan], entries, ALL, 'open')[0].rows[0].step).toEqual({ kind: 'signed_off' });
+  });
+
   it("reads Sent back for a Build whose redo waits on Start from Review's hand-off, and Signed off once that redo is gone", () => {
     const rows = [agent('build-6', workItemUuid(6), { group: 'idle', state: 'idle', line_code: 'idle' }),
       agent('review-6', workItemUuid(6), { ...review, group: 'idle', state: 'idle', line_code: 'idle' })];

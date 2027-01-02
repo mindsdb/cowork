@@ -515,6 +515,7 @@
       "share": "{share}%"
     },
     "activity": {
+      "noTicket": "{name} chose No ticket",
       "title": "Activity",
       "seeAll": "See all",
       "filters": "Show",
@@ -589,7 +590,7 @@
       "goPending": "{agent} is already starting.",
       "running": "{agent} is still running.",
       "signOffRequired": "Sign off {first}’s draft before {agent} starts.",
-      "linearTicketDue": "{agent} waits for the Linear ticket. Ask {first} to show the ticket again, in its tab or chat, or run {first} again.",
+      "linearTicketDue": "{agent} waits for your ticket choice. Ask {first} to show the draft again, then choose Create the ticket or No ticket.",
       "draftPrDue": "{agent} is opening its draft PR first.",
       "refused": "Cowork didn’t start {agent}."
     },
@@ -862,6 +863,7 @@
     "outOfRange": "Couldn’t set the reminder: pick a time between now and a year from now."
   },
   "stageRow": {
+    "signedOff": "{stage} signed off",
     "label": "Stage",
     "asks": "{stage} asks:",
     "answer": "Answer",

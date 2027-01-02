@@ -93,7 +93,7 @@ describe('addEntries', () => {
 
   /* The snapshot's start_sign_off says whether the Sign off that counts
      for Plan left the ticket due and it can still be created. */
-  it("says that Build waits for the Linear ticket, not for Plan's hand-off, while the ticket is due after Plan's sign-off", () => {
+  it("says that Build waits for the ticket choice after Plan's sign-off", () => {
     const next = (ticketDue: boolean, history: WorkItemEvent[], plan = idlePlan) => addEntries(entry({ flow_step: 'start_work',
       takes_linear_ticket: ticketDue, start_sign_off: { session_id: 'plan', linear_ticket_due: ticketDue } }, [plan]), history)[0];
     const due = planSignedOff({ continue_line: true, linear_ticket_due: true });
@@ -188,7 +188,7 @@ describe("the next step after a Plan whose Sign off the snapshot counts", () => 
   const rerun = (ticketDue: boolean) => entry({ flow_step: 'start_work', takes_linear_ticket: ticketDue,
     start_sign_off: { session_id: 'plan-2', linear_ticket_due: ticketDue } }, [firstPlan, secondPlan]);
 
-  it("says Build waits for the Linear ticket, not for a sign-off, and turns on once the ticket can't be created", () => {
+  it("says Build waits for the ticket choice and turns on once that choice is no longer due", () => {
     expect(addEntries(rerun(true), planSignedOff({ linear_ticket_due: true }))[0])
       .toEqual(expect.objectContaining({ agent: 'build', state: 'off', waits: 'ticket' }));
     expect(addEntries(rerun(false), planSignedOff({ linear_ticket_due: true }))[0])

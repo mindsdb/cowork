@@ -1,0 +1,1 @@
+The main Linear ticket accepts no_ticket even when creation is unavailable. Items report no_ticket_at, no_ticket_by and ticket_creation_unconfirmed, and the owner's linear-ticket preview binds consent to create, link or update the identified issue and share Findings.

@@ -13,6 +13,7 @@ import { LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS } from '../../../.
 import Button from '../../components/ui/Button';
 import { Input, Textarea } from '../../components/ui/Input';
 import { priorityLabel } from '../inbox/inboxLabels';
+import { overLimit } from './askDrafts';
 import { passageDiff, type PassageSide } from './passageDiff';
 import { ScrollBox } from './ScrollBox';
 import type { LinearChange, LinearTicketDraft, LinearWrite } from './types';
@@ -106,6 +107,13 @@ export function LinearWritePreview({ write, label, workItem }: { write: LinearWr
   </ScrollBox>;
 }
 
+export function linearTicketLimits(draft: LinearTicketDraft | null) {
+  return {
+    titleTooLong: draft !== null && overLimit(draft.title, LINEAR_TITLE_MAX_CHARS),
+    descriptionTooLong: draft !== null && overLimit(draft.description, LINEAR_DESCRIPTION_MAX_CHARS),
+  };
+}
+
 /** The line of a ticket's card whose User story changed under the user's own
  * text. Create waits until the user keeps their text or takes the User
  * story's, so the ticket never drops that change unseen. */
@@ -120,7 +128,7 @@ export function TicketBehindNotice({ disabled, onKeep, onTakeStory }: { disabled
 
 /** The ticket's two fields, whose unsaved text every copy of the card shares.
  * While an answer sends, they keep the focus and take no edits. */
-export function LinearTicketForm({ write, draft, edit, disabled, sending, titleTooLong, descriptionTooLong }: {
+export function LinearTicketForm({ write, draft, edit, disabled, sending, titleTooLong, descriptionTooLong, descriptionRequired }: {
   write: LinearTicketWrite;
   draft: LinearTicketDraft;
   edit: (draft: LinearTicketDraft) => void;
@@ -128,6 +136,7 @@ export function LinearTicketForm({ write, draft, edit, disabled, sending, titleT
   sending: boolean;
   titleTooLong: boolean;
   descriptionTooLong: boolean;
+  descriptionRequired?: boolean;
 }) {
   const { t } = useTranslation('factory');
   const id = useId();
@@ -138,12 +147,13 @@ export function LinearTicketForm({ write, draft, edit, disabled, sending, titleT
   return <div className="factory-ask__linear-preview grid min-w-0 gap-2">
     <TeamPriorityLine write={write} />
     <label className="grid gap-1">{t('asks.linear.title')}
-      <Input value={draft.title} onChange={title => edit({ ...draft, title })} {...field(titleTooLong, id + '-title-limit')} />
+      <Input value={draft.title} onChange={title => edit({ title, description: draft.description })} {...field(titleTooLong, id + '-title-limit')} />
     </label>
     {titleTooLong && <p role="alert" id={id + '-title-limit'}>{t('asks.linear.titleLimit', { limit: LINEAR_TITLE_MAX_CHARS })}</p>}
     <label className="grid gap-1">{t('asks.linear.description')}
-      <Textarea rows={7} value={draft.description} onChange={description => edit({ ...draft, description })}
-        {...field(descriptionTooLong, id + '-description-limit')} />
+      <Textarea rows={7} value={draft.description} onChange={description => edit({ title: draft.title, description })}
+        {...field(descriptionTooLong, id + '-description-limit')} required={descriptionRequired}
+        aria-invalid={descriptionTooLong || (descriptionRequired && !draft.description.trim()) || undefined} />
     </label>
     {descriptionTooLong && <p role="alert" id={id + '-description-limit'}>
       {t('asks.linear.descriptionLimit', { limit: LINEAR_DESCRIPTION_MAX_CHARS })}</p>}

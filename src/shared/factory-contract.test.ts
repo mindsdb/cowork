@@ -57,6 +57,7 @@ import {
   COWORK_SESSION_FOLDER_ENV,
   COWORK_WRITE_TOOLS,
   LINEAR_ANSWER_REFUSALS,
+  WORK_ITEM_LINEAR_TICKET_PATH, LINEAR_TICKET_REFUSALS, type TicketPreview, type CreateTicket, type TicketCreated,
   LINEAR_CHANGE_LABELS,
   LINEAR_DECISIONS,
   LINEAR_DESCRIPTION_MAX_CHARS,
@@ -3993,6 +3994,7 @@ describe('the factory launch contract with the sidecar', () => {
       merge_after: [], state: 'open', ci: 'passing' }],
     priority: 2, due: '2026-12-20', notes_page_id: null, findings_page_id: 'pg_0123456789abcdef0123456789abcdef', mode: 'manual',
     prompts: [{ text: 'Fix it', session_id: 's1', saved_at: '2026-12-04T11:00:00Z' }],
+    no_ticket_by: 'owner', no_ticket_at: '2026-12-04T10:30:00Z', ticket_creation_unconfirmed: false,
     combined_into: null, combined_from: [], snoozed_until: null, created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z',
     closed_reason: null, dropped_from: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
     took_hours: null, first_estimate_high_hours: 4,
@@ -4128,7 +4130,7 @@ describe('the factory launch contract with the sidecar', () => {
      work item with none, and the User story's version that holds the plan
      signed off last. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
-    const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', takes_linear_ticket: false,
+    const unsuggested = { ...windowSnapshotWorkItem, ticket_creation_unconfirmed: true, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', takes_linear_ticket: false,
       denied_draft_pr: { session_id: 'build-1', ask_id: 'draft-2', opened_seq: 11 },
       start_sign_off: null, handoff_under_way: false, done_stage_session: null, close_handoff: null, suggestion: null,
       coordinator_notes: null, signed_story_version: null } satisfies Required<InboxWorkItem>;
@@ -4151,6 +4153,7 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([SnapshotWorkItem.model_validate(item).model_dump(mode="json") for item in items]))',
     ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
     const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
+    expect(served.work_items.map(item => item.ticket_creation_unconfirmed)).toEqual([undefined, true]);
     expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.handoff_under_way, item.close_handoff,
       item.suggestion, item.denied_draft_pr, item.coordinator_notes, item.signed_story_version])).toEqual([
       [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, true, windowSnapshotWorkItem.close_handoff, windowSnapshotWorkItem.suggestion, undefined,
@@ -6006,6 +6009,34 @@ describe('work item findings sync', () => {
   }, 30_000);
 });
 
+describe('the main Linear ticket decision', () => {
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('round-trips the window answer, preview, consent and receipt with the sidecar', () => {
+    const revision = 'a'.repeat(64);
+    const preview = {
+      card: { kind: 'ticket', team: 'NW', team_name: 'Northwind', title: 'Fix login', description: 'Keep the session', priority: 2 },
+      connection: 'Northwind Linear', revision,
+    } satisfies TicketPreview;
+    const request = { revision, operation: 'create', title: 'Fix login once', description: 'Reuse the session', sync_findings: true } satisfies CreateTicket;
+    const receipt = {
+      source: { provider: 'linear', ref: 'NW-1', url: 'https://linear.app/example/issue/NW-1' }, findings_sync_started: true,
+    } satisfies TicketCreated;
+    const recovery = { ...preview, existing: receipt.source } satisfies TicketPreview;
+    const link = { ...request, operation: 'link', title: recovery.card.title, description: recovery.card.description } satisfies CreateTicket;
+    const values = [{ decision: 'no_ticket' }, preview, request, receipt, recovery, link, { ...request, operation: 'update' }];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.ask_answers import LinearNoTicketAnswer',
+      'from cowork.factory.contract import WORK_ITEM_LINEAR_TICKET_PATH, LINEAR_TICKET_REFUSALS',
+      'from cowork.factory.work_item_ticket import TicketPreview, CreateTicket, TicketCreated',
+      'models = (LinearNoTicketAnswer, TicketPreview, CreateTicket, TicketCreated, TicketPreview, CreateTicket, CreateTicket)',
+      'values = [model.model_validate(value).model_dump(mode="json") for model, value in zip(models, json.load(sys.stdin), strict=True)]',
+      'print(json.dumps([WORK_ITEM_LINEAR_TICKET_PATH, LINEAR_TICKET_REFUSALS, values]))',
+    ].join('\n')], { input: JSON.stringify(values), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([WORK_ITEM_LINEAR_TICKET_PATH, LINEAR_TICKET_REFUSALS, values]);
+    expect(parseLinearWrite(preview.card)).toEqual(preview.card);
+  }, 30_000);
+});
+
 describe("the work item page's reads and its next-agent route", () => {
   it("names the work item page's routes, which the window fills with workItemPath", () => {
     expect(WORK_ITEM_EVENTS_PATH).toBe('/api/v1/factory/work-items/{work_item_id}/events');
@@ -6123,6 +6154,7 @@ describe("the work item page's reads and its next-agent route", () => {
       'cards = [card for team in (dict(team="SYS"), dict(team="SYS", team_name="Systems")) for card in (',
       '    LinearTicketCard(**team, priority=1, **draft),',
       '    LinearTicketCard(**team, priority=1, **draft, story_version=3, replaces_story=True),',
+      '    LinearTicketCard(**team, priority=1, **draft, story_version=5, create_unavailable=True),',
       '    LinearTicketCard(**team, priority=1, **draft, published=LinearDraft(title="Fix the sync job", description="")),',
       '    LinearPartsCard(**team, priority=1, parent="SYS-12", parts=parts),',
       '    LinearUpdateCard(**team, issue="SYS-12", changes=changes))]',
@@ -6130,10 +6162,15 @@ describe("the work item page's reads and its next-agent route", () => {
     ].join('\n')], { encoding: 'utf8' });
     const cards = JSON.parse(output) as Record<string, unknown>[];
     expect(cards.map(parseLinearWrite)).toEqual(cards);
-    expect(cards.map(card => [card.kind, 'team_name' in card, 'published' in card, card.replaces_story])).toEqual([false, true].flatMap(named => [
-      ['ticket', named, false, undefined], ['ticket', named, false, true], ['ticket', named, true, undefined],
-      ['sub_issues', named, false, undefined], ['update', named, false, undefined],
-    ]));
+    expect(cards.map(card => [card.kind, 'team_name' in card, 'published' in card, card.story_version, card.replaces_story, card.create_unavailable])).toEqual(
+      [false, true].flatMap(named => [
+        ['ticket', named, false, undefined, undefined, undefined],
+        ['ticket', named, false, 3, true, undefined],
+        ['ticket', named, false, 5, undefined, true],
+        ['ticket', named, true, undefined, undefined, undefined],
+        ['sub_issues', named, false, undefined, undefined, undefined],
+        ['update', named, false, undefined, undefined, undefined],
+      ]));
   }, 30_000);
 
   /* A kind or a label one side adds fails the whole Inbox read, a limit that
@@ -6219,6 +6256,7 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
    same on each side, byte for byte, so a change to their text on one side
    shows here. */
 it.skipIf(!markerSidecar).each([
+  'optional-linear-ticket.md',
   'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', 'create-waits-for-start.md',
   `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`, 'work-item-findings-document.md',
   'tray-screen-box-text.md', 'typed-while-working.md', 'agent-view-screen-dialog.md',

@@ -105,6 +105,107 @@ for (const width of [WIDE, SPLIT]) {
   });
 }
 
+/* A 720px window leaves 373px beside the open sidebar. A modal can use
+   the full window, while the choice and Properties must fit the pane. */
+for (const [windowWidth, width] of [[1440, WIDE], [720, 373]] as const) {
+  test(`optional Linear ticket keeps the choice, Build, Properties and consent visible at ${windowWidth}px`, async ({ page }) => {
+    await page.setViewportSize({ width: windowWidth, height: 900 });
+    const pane = page.getByTestId('pane');
+    await open(page, 'optional-ticket&state=choice', width);
+    const create = pane.getByRole('button', { name: 'Create the ticket', exact: true });
+    const skip = pane.getByRole('button', { name: 'No ticket', exact: true });
+    await expect(pane.getByRole('button', { name: /Create the ticket needs you/ })).toBeInViewport({ ratio: 1 });
+    await expect(pane.getByRole('textbox', { name: 'Title' })).toHaveValue('Fix the flaky login test');
+    await expect(pane.getByRole('textbox', { name: 'Description' })).toHaveValue(/## Why this matters/);
+    await expect(create).toBeVisible();
+    await expect(skip).toBeVisible();
+    expect(Math.abs((await box(skip)).y - (await box(create)).y)).toBeLessThan(2);
+    expect(await whole(create)).toBe(true);
+    expect(await whole(skip)).toBe(true);
+    await expectInside(pane);
+    await shot(page, `optional-ticket-choice-${windowWidth}`);
+
+    await open(page, 'optional-ticket&state=build', width);
+    await expect(pane.locator('.factory-stage-row__ticket')).toHaveText(/Plan signed off.*No ticket.*Start Build/);
+    const build = pane.locator('[data-factory-ask="next"]');
+    const start = build.getByRole('button', { name: 'Start', exact: true });
+    const defer = build.getByRole('button', { name: 'Not now' });
+    const branch = build.getByRole('textbox', { name: 'Branch' });
+    const account = build.getByRole('button', { name: /Claude · your sign-in/ });
+    const model = build.getByRole('combobox', { name: 'Model' });
+    const effort = build.getByRole('button', { name: 'Effort' });
+    await expect(start).toBeEnabled();
+    await expect(build.getByRole('heading', { name: 'Start Build?' })).toBeVisible();
+    await expect(build.getByText(/signed plan is version 2 of the User story/)).toBeVisible();
+    await expect(build.getByText('Plan suggests these picks')).toBeVisible();
+    await expect(build.getByRole('group', { name: 'Repositories' })).toContainText('web');
+    await expect(branch).toHaveValue('fix/flaky-login-test');
+    await expect(model).toContainText('Opus 5.5');
+    await expect(effort).toContainText(/Xhigh.*Suggested/i);
+    for (const control of [branch, account, model, effort, build.getByRole('switch', { name: 'Ultracode' }), defer, start]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    expect(Math.abs((await box(defer)).y - (await box(start)).y)).toBeLessThan(2);
+    await expectInside(build);
+    await expectInside(pane);
+    await shot(page, `optional-ticket-build-${windowWidth}`);
+    const answers = await recordFitAnswers(page);
+    await defer.click();
+    await expect.poll(() => answers.jsonValue()).toEqual([{ askId: 'next', body: { decision: 'not_now', opened_seq: 5, memory_level: null } }]);
+
+    await open(page, 'optional-ticket&state=linked', width);
+    await expect(pane.getByRole('button', { name: /^Details/ })).toBeVisible();
+    await expect(pane.locator('.factory-ask--ticket-start')).toHaveCount(0);
+
+    await open(page, 'optional-ticket&state=properties', width);
+    await expect(pane.getByText('No ticket', { exact: true })).toBeVisible();
+    await expect(pane.getByText(/chose No ticket/)).toBeVisible();
+    expect(await whole(create)).toBe(true);
+    await expectInside(pane);
+    await shot(page, `optional-ticket-properties-${windowWidth}`);
+    await create.click();
+    const dialog = page.getByRole('dialog', { name: 'Create a Linear ticket?' });
+    await expect(dialog.getByText('Connection · Northwind Linear')).toBeVisible();
+    const consent = dialog.getByText(/existing Findings.*sync both ways/);
+    await expect(consent).toBeInViewport({ ratio: 1 });
+    const confirm = dialog.getByRole('button', { name: 'Create the ticket' });
+    await expect(confirm).toBeEnabled();
+    expect(bottom(await box(consent))).toBeLessThan((await box(confirm)).y);
+    await expectInside(dialog);
+    await shot(page, `optional-ticket-confirm-${windowWidth}`, dialog);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(skip).toHaveCount(0);
+    await expect(create).toBeEnabled();
+
+    await open(page, 'optional-ticket&state=recovery', width);
+    await expect(pane.getByText('Earlier creation unconfirmed')).toBeVisible();
+    await expect(create).toHaveCount(0);
+    await expectInside(pane);
+    await shot(page, `optional-ticket-unconfirmed-${windowWidth}`);
+    await pane.getByRole('button', { name: 'Review Linear ticket' }).click();
+    const recovery = page.getByRole('dialog', { name: 'Review Linear ticket' });
+    const link = recovery.getByRole('button', { name: 'Link and sync Findings' });
+    await expect(link).toHaveAccessibleDescription(/Link NW-128 without changing its title or description.*sync both ways/);
+    await expect(link).toBeInViewport({ ratio: 1 });
+    await expectInside(recovery);
+    await shot(page, `optional-ticket-link-${windowWidth}`, recovery);
+    await recovery.getByRole('textbox', { name: 'Title' }).fill('Fix the flaky login test');
+    await recovery.getByText('Current text in Linear').click();
+    await expect(recovery.getByText('Keep the login test stable')).toBeVisible();
+    const update = recovery.getByRole('button', { name: 'Update and link' });
+    await expect(update).toHaveAccessibleDescription(/Replace the title of NW-128.*sync both ways/);
+    await update.focus();
+    await page.keyboard.press('Enter');
+    await expect(update).toBeEnabled();
+    await expect(update).toBeInViewport({ ratio: 1 });
+    await expectInside(recovery);
+    await shot(page, `optional-ticket-update-${windowWidth}`, recovery);
+    await recovery.getByRole('button', { name: 'Cancel' }).click();
+    await expect(pane.getByText('Earlier creation unconfirmed')).toBeVisible();
+  });
+}
+
 /* Fit the actual host surfaces. A standalone ask list omits the stage's
    popover context, and cannot show whether an agent tab duplicates a draft. */
 async function openAskPage(page: Page, scene: string, width: number) {
@@ -112,7 +213,7 @@ async function openAskPage(page: Page, scene: string, width: number) {
   await page.clock.setFixedTime(new Date('2026-12-04T12:00:00Z'));
   const session = '2ed04e18-0000-4000-8000-000000000001';
   const envelope = { session_id: session, harness: 'claude_code', source: 'hook', prompt_id: null, partial_fields: [] };
-  const reply = scene === 'ticket' ? 'Here’s the ticket draft.' : 'Here are the three sub-issues I’d create.';
+  const reply = scene.split('&')[0] === 'ticket' ? 'Here’s the ticket draft.' : 'Here are the three sub-issues I’d create.';
   const events = [
     { ...envelope, seq: 1, at: '2026-12-04T11:57:00Z', kind: 'turn.started',
       data: { turn_index: 1, opened_by: 'user', prompt: 'Add retry to the sync job.', spans: [] } },
@@ -150,6 +251,18 @@ async function recordFitAnswers(page: Page) {
     const answers: unknown[] = [];
     window.addEventListener('factory-fit-answer', event => answers.push((event as CustomEvent).detail));
     return answers;
+  });
+}
+
+for (const host of ['chat', 'stage']) {
+  test(`the full ticket sign-off label fits a narrow ${host} and signs off once`, async ({ page }) => {
+    await openAskPage(page, 'ticket&linear' + (host === 'stage' ? '&stage' : ''), 373);
+    const answers = await recordFitAnswers(page);
+    const sign = page.getByRole('button', { name: 'Sign off and view ticket draft' });
+    await expect(sign).toBeVisible();
+    expect(await whole(sign.locator('.truncate'))).toBe(true);
+    await sign.click();
+    await expect.poll(() => answers.jsonValue()).toEqual([{ askId: 'ticket', body: { decision: 'sign_off', opened_seq: 15 } }]);
   });
 }
 

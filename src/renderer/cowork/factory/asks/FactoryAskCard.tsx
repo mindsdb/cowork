@@ -25,7 +25,7 @@ import { Input, Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { oneLineText } from '../../../../shared/factory-one-line';
 import {
-  ANSWERED_ON_PAGE_REASON, FINAL_HANDOFF_WITHDRAWAL, LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
+  ANSWERED_ON_PAGE_REASON, FINAL_HANDOFF_WITHDRAWAL, LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS,
   PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode,
 } from '../../../../shared/factory-contract';
 import {
@@ -33,7 +33,7 @@ import {
   isHookPlan, isHookQuestion, isPageQuestion, isRepositoryAddAsk, LASTING_ALLOWS, optionValue, takesTypedAnswer, type AskAnswer, type AutoStartHold, type FactoryAsk, type LinearTicketDraft, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
-import { LinearTicketForm, LinearWritePreview, TicketBehindNotice } from './LinearWritePreview';
+import { LinearTicketForm, linearTicketLimits, LinearWritePreview, TicketBehindNotice } from './LinearWritePreview';
 import { DraftPrFailureText, DraftPrLines } from './DraftPrLines';
 import { PermissionChoices, PermissionRequest } from './PermissionChoices';
 import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
@@ -55,7 +55,7 @@ import { PlanBox, PlanLineWait, planFirstLine, PlanPickRows, planRestartLine, Un
 import { ScrollBox } from './ScrollBox';
 import { AskText, LegendText, OptionText, optionNaming } from './AskText';
 import { KeptAskCard } from './KeptAskCard';
-import { dropOlderTicketDrafts, ticketEditOn, useAskDraft, useLinearTicketDraft, usePlanRowsDraft } from './askDrafts';
+import { dropOlderTicketDrafts, overLimit, ticketEditOn, useAskDraft, useLinearTicketDraft, usePlanRowsDraft } from './askDrafts';
 import { openingPlanRows, planRestart } from './planRestart';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
@@ -68,6 +68,7 @@ import { writesCode } from '../../../../shared/factory-worktree';
 import { isOneOf } from '../../../../shared/factory-contract';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { flowFor } from '../flow';
 import { workWordKey } from '../inbox/stageState';
 import { useWorkItemActions } from '../keys/workItemActions';
 import { chooseNextPick, dropSignOffStart, requestSignOffStart, useChosenNextPick, useRepositoryQuestion, type SignOffStartRequest } from './signOffStarts';
@@ -84,7 +85,7 @@ import '../start/start-box.css';
 import { AskCardsInFull } from './askCardsInFull';
 import { AskCardCompact } from './askCardCompact';
 import { StageLineContext } from './stageLine';
-import { StageStartContext } from './stageStart';
+import { StageStartContext, TicketStartContext } from './stageStart';
 
 export interface AskCardProps extends StartCatalog {
   recovery?: ProposalRecovery;
@@ -386,9 +387,10 @@ export function approvablePlan(ask: FactoryAsk, handoff: NonNullable<FactoryAsk[
 
 /* A Linear ask's decision as the sidecar records it, or null for any other
    ask. This window closes its own answer before it reads that record, with
-   the decision it sent, allow_once or deny. */
+   the decision it sent. */
 function linearDecision({ linear_write: write, decision }: FactoryAsk) {
   if (!write) return null;
+  if (write.kind === 'ticket' && decision === 'no_ticket') return decision;
   const approved = LINEAR_DECISIONS[write.kind];
   if (decision === 'allow_once' || decision === approved) return approved;
   return decision === 'deny' || decision === 'not_now' ? 'not_now' : null;
@@ -445,7 +447,7 @@ const HISTORY_DECISIONS: Readonly<Record<string, AnswerTone>> = {
   plan_accepted: 'go', continue_step: 'go',
   rerun: 'held', approve_review_edits: 'go', keep: 'go', revert: 'refused', end_agent: 'refused', keep_running: 'held',
   save: 'go', edit: 'go', drop: 'refused',
-  create_ticket: 'go', create_sub_issues: 'go', update_issue: 'go',
+  create_ticket: 'go', no_ticket: 'go', create_sub_issues: 'go', update_issue: 'go',
   /* A kept card's: Dismiss, and the line Ask again or Answer typed. */
   dismiss: 'refused', ask_again: 'held', answer: 'go',
 };
@@ -549,12 +551,6 @@ const COMMAND_SLOT = '\u0000';
 function commandFirstLine(command: string): [line: string, more: boolean] {
   const [line, ...rest] = command.trim().split(/\r\n|\r|\n/);
   return [line, rest.length > 0];
-}
-
-/* Whether `text` holds more than `max` code points, as the sidecar's models
-   count them. */
-function overLimit(text: string, max: number): boolean {
-  return text.length > max && Array.from(text).length > max;
 }
 
 /* A card's link to its whole summary or question in a popup, as a row's
@@ -663,7 +659,10 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   /* The stage line draws a row's buttons, and a row's Details. */
   const inLine = layout === 'line';
   const chatDraft = layout === 'chat';
-  const row = layout === 'row' || inLine;
+  const offer = useContext(TicketStartContext);
+  const ticketStart = layout === 'row' && ask.state === 'open' && offer !== null && offer.ask_id === ask.ask_id
+    && offer.project_id === ask.project_id && askProjectionKey(offer) === askProjectionKey(ask);
+  const row = (layout === 'row' && !ticketStart) || inLine;
   const history = layout === 'history';
   const [folded, setFolded] = useState(false);
   /* Escape or the summary button folded a Claude Code agent's plan into its
@@ -863,12 +862,15 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      (askDrafts), over the User story's text the card shows now. A closed card
      shows what was published instead. */
   const [ticketEdit, setTicketEdit] = useLinearTicketDraft(ask);
-  const storyText = linear?.kind === 'ticket' ? linear.description : '';
-  const editedTicket = open && ticketEdit ? ticketEditOn(ticketEdit, storyText) : undefined;
+  const ticketCard = linear?.kind === 'ticket' ? linear : null;
+  const storyText = ticketCard?.description ?? '';
+  const storyVersion = ticketCard?.story_version;
+  const editedTicket = open && ticketEdit ? ticketEditOn(ticketEdit, storyText, storyVersion) : undefined;
   /* An edit made while the User story's change still waits for the user's
      choice stays behind that change. */
   function editTicket({ title, description }: LinearTicketDraft) {
-    setTicketEdit({ title, description, from: ticketEdit && editedTicket?.behind ? ticketEdit.from : storyText });
+    setTicketEdit({ title, description, from: ticketEdit && editedTicket?.behind ? ticketEdit.from : storyText,
+      fromVersion: editedTicket?.behind ? ticketEdit?.fromVersion : storyVersion });
   }
   const focusTicketEdit = useRef(false);
   useLayoutEffect(() => {
@@ -876,9 +878,15 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     focusTicketEdit.current = false;
     cardElement.current?.querySelector<HTMLInputElement>('.factory-ask__linear-preview input')?.focus();
   }, [ticketEdit]);
-  const ticket = linear?.kind === 'ticket' ? editedTicket ?? linear : null;
-  const titleTooLong = ticket !== null && overLimit(ticket.title, LINEAR_TITLE_MAX_CHARS);
-  const descriptionTooLong = ticket !== null && overLimit(ticket.description, LINEAR_DESCRIPTION_MAX_CHARS);
+  /* An older proposal can contain line breaks. Use the same single line
+     for the input, its length limit and the answer, even without edits. */
+  const draft = editedTicket ?? ticketCard;
+  const ticket = ticketCard && draft ? { title: draft.title.replace(/[\r\n\u0085\u2028\u2029]+/gu, ' '), description: draft.description } : null;
+  /* A stale destination can only be dismissed or skipped. A fresh story
+     version restores Create for a deliberate second click. */
+  const [refusedVersion, setRefusedVersion] = useState<number>();
+  const staleTicket = failure === 'ticket_changed' && ticketCard?.story_version === refusedVersion;
+  const { titleTooLong, descriptionTooLong } = linearTicketLimits(ticket);
   /* Create waits for a title and a description within their limits, and for
      the user's choice where the User story changed under their text. */
   const ticketHeld = ticket !== null && (!ticket.title.trim() || !ticket.description.trim() || titleTooLong || descriptionTooLong
@@ -993,7 +1001,9 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       if (cause instanceof AskAnswerRefused && cause.reason) setRefused(true);
       else if (handoffReopened(ask, cause)) return false;
       else {
-        setFailure(answerFailure(ask, body, cause, coordinatorProposal));
+        const reason = answerFailure(ask, body, cause, coordinatorProposal);
+        if (reason === 'ticket_changed') setRefusedVersion(storyVersion);
+        setFailure(reason);
         /* A Stop here that failed on its way may still have reached the
            sidecar, which then signed the agent off and closed the card with
            no close sent. Its error row shows once no list holds the
@@ -1293,18 +1303,27 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     }
   } else if (open && !tabOnly && !ask.secret && linear) {
     const describedBy = queued ? queuedLineId : undefined;
-    actions.primary = {
-      label: <><span className="min-w-0 truncate">{t('asks.linear.action.' + linear.kind)}</span><kbd aria-hidden="true" className="factory-ask__key">{shortcutHint(answerShortcut)}</kbd></>,
-      shortcut: answerShortcut, disabled: !canAnswer || ticketHeld, describedBy: describedBy ?? (storyEmpty ? storyEmptyId : undefined),
-      onClick: () => void send(linear.kind === 'ticket' && ticket ? { decision: 'allow_once', title: ticket.title, description: ticket.description,
-        ...(linear.story_version !== undefined && { story_version: linear.story_version }) } : { decision: 'allow_once' })
-        .then(taken => { if (taken && linear.kind === 'ticket') dropOlderTicketDrafts(ask); }),
+    /* Dismissing a stale or unavailable proposal releases the call for a fresh draft.
+       Only No ticket records the lasting choice. */
+    if (staleTicket || ticketCard?.create_unavailable) {
+      actions.primary = { label: t('lifecycle.cancel', { ns: 'factoryInbox' }), disabled: !canAnswer, describedBy,
+        onClick: () => void send({ decision: 'deny' }) };
+    } else {
+      actions.primary = {
+        label: <><span className="min-w-0 truncate">{t('asks.linear.action.' + linear.kind)}</span><kbd aria-hidden="true" className="factory-ask__key">{shortcutHint(answerShortcut)}</kbd></>,
+        shortcut: answerShortcut, disabled: !canAnswer || ticketHeld, describedBy: describedBy ?? (storyEmpty ? storyEmptyId : undefined),
+        onClick: () => void send(linear.kind === 'ticket' && ticket ? { decision: 'allow_once', title: ticket.title, description: ticket.description,
+          ...(linear.story_version !== undefined && { story_version: linear.story_version }) } : { decision: 'allow_once' })
+          .then(taken => { if (taken && linear.kind === 'ticket') dropOlderTicketDrafts(ask); }),
+      };
+    }
+    actions.secondary = {
+      label: t(ticket ? 'asks.linear.noTicket' : 'asks.notNow'), outlined: true, disabled: !canAnswer, describedBy,
+      onClick: () => void send(ticket ? { decision: 'no_ticket' } : { decision: 'deny' }),
     };
-    actions.secondary = { label: t('asks.notNow'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
-    /* One item in the ⋯ menu opens the edit and goes back to the card's
-       title and the User story's text. The edit's fields are the card's, so a
-       row's opens Details. */
-    if (ticket) {
+    /* The menu focuses the first field or restores the agent's words.
+       A row opens Details, where the fields live. */
+    if (ticket && !staleTicket && !ticketCard?.create_unavailable) {
       actions.overflow = [editedTicket
         ? { label: t('asks.linear.storyText'), disabled: !canAnswer, offReason, onClick: () => setTicketEdit(undefined) }
         : { label: t('asks.linear.edit'), disabled: !canAnswer, offReason, onClick: () => {
@@ -1445,7 +1464,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
          Linear card never fold: what they would publish always shows. In
          the stage row's popover, Esc closes the popover. A compact card
          has no line to fold into. */
-      if (row || planLine || draftPr || linear || chatDraft || inPopover || compact) return;
+      if (row || ticketStart || planLine || draftPr || linear || chatDraft || inPopover || compact) return;
       event.preventDefault();
       event.stopPropagation();
       setFolded(true);
@@ -1741,22 +1760,29 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      Details, while the signed plan would replace a version of the User story
      made since Plan started. */
   const replacesEdit = handOffShown && signOffThen?.replaces_edit !== undefined ? <ReplacesEditLine /> : null;
-  const ticketBehind = ticket && editedTicket?.behind ? <TicketBehindNotice disabled={!canAnswer}
-    onKeep={() => setTicketEdit({ title: editedTicket.title, description: editedTicket.description, from: storyText })}
+  const ticketBehind = ticket && !staleTicket && !ticketCard?.create_unavailable && editedTicket?.behind ? <TicketBehindNotice disabled={!canAnswer}
+    onKeep={() => setTicketEdit({ title: editedTicket.title, description: editedTicket.description, from: storyText, fromVersion: storyVersion })}
     onTakeStory={() => setTicketEdit(undefined)} /> : null;
   /* What the card holds under its headings. In a row's Details, the
      hand-off or plan text and the next agent's Start take their own places. */
   const restContent = <>
-            {linear && (linear.kind === 'ticket' && editedTicket
-              ? <LinearTicketForm write={linear} draft={editedTicket} edit={editTicket} disabled={!canAnswer && !fieldSending} sending={fieldSending}
-                titleTooLong={titleTooLong} descriptionTooLong={descriptionTooLong} />
+            {linear && (ticketCard && ticket && open && !tabOnly && !ask.secret
+              ? <>
+                <LinearTicketForm write={ticketCard} draft={ticket} edit={editTicket} descriptionRequired
+                  disabled={!!staleTicket || !!ticketCard.create_unavailable || (!canAnswer && !fieldSending)} sending={fieldSending}
+                  titleTooLong={titleTooLong} descriptionTooLong={descriptionTooLong} />
+                {ticketCard.create_unavailable && <p className="factory-ask__quiet">{t('asks.linear.later.setup')}</p>}
+              </>
               : <LinearWritePreview write={linear} label={linearHeading} workItem={workItem} />)}
             {ticketBehind}
             {storyEmpty && <p id={storyEmptyId} className="factory-ask__quiet">{t('asks.linear.storyEmpty')}</p>}
             {/* A card can show the signed plan while the User story holds other text around it, which an edit then replaces. */}
-            {editedTicket && <p className="factory-ask__quiet">{t(linear?.kind === 'ticket' && linear.replaces_story
+            {editedTicket && !tabOnly && !ask.secret && <p className="factory-ask__quiet">{t(linear?.kind === 'ticket' && linear.replaces_story
               ? 'asks.linear.replacesStory' : 'asks.linear.savesToStory')}</p>}
-            {open && linear?.kind === 'ticket' && <p className="factory-ask__quiet">{t('asks.linear.waits')}</p>}
+            {open && linear?.kind === 'ticket' && !tabOnly && !ask.secret && <p className="factory-ask__quiet">
+              {t('asks.linear.skipHint', { agent: t('agents.' + (flowFor(workKind)[1] ?? 'build'), { ns: 'factoryInbox' }) })}
+              {workItemMode === 'auto' && ' ' + t('asks.linear.waits')}
+            </p>}
             {draftPr && <DraftPrLines draft={draftPr} open={open} />}
             {repositoryReason && <p className="factory-ask__quiet">{repositoryReason}</p>}
             {outsideSandbox && <p id={sandboxLineId} className="text-sm text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
@@ -1808,7 +1834,8 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
             {proposalShown && !row && <ProposalStart ask={ask} removal={removal} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined} workItemMode={workItemMode}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
               ready={startReady} waits={startWaits} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow}
-              underStart={headings.handoffFold && <HandoffFold text={headings.handoffFold} questionId={radioGroupId + '-summary'}
+              inlineStart={ticketStart ? { suggester } : undefined}
+              underStart={!ticketStart && headings.handoffFold && <HandoffFold text={headings.handoffFold} questionId={radioGroupId + '-summary'}
                 onDetails={() => setDetailsOpen(true)} />} />}
             {/* A draft PR card's question and lines already say what Allow
                 once runs, so the tool grant that every draft PR ask carries
@@ -2265,10 +2292,11 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      tag, as the Auto line board draws it. A Linear card always draws the
      line, since any agent on the work item may ask and nothing else on the
      card names it. Neither card folds, and their line is plain text. */
-  const cardClass = linear ? 'factory-ask factory-ask--linear' : draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
+  const cardClass = ticketStart ? 'factory-ask factory-ask--ticket-start'
+    : linear ? 'factory-ask factory-ask--linear' : draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
     : planLive || planOpenText ? 'factory-ask factory-ask--plan' : compact ? 'factory-ask factory-ask--compact'
     : ask.kind === 'permission' ? 'factory-ask factory-ask--permission' : 'factory-ask';
-  const textUnder = headings.handoffText ?? headings.questionText;
+  const textUnder = ticketStart ? headings.handoffFold : headings.handoffText ?? headings.questionText;
   /* Who a compact card names: the agent as the line names it, else its kind
      where the row is known. A card that knows no agent names the question. */
   const compactAsker = compact ? agent || (agentRow && agentTitle(t, agentRow)) || ask.agent_name : null;
@@ -2282,7 +2310,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
         actions={folded ? undefined : handOffShown ? { leading: <HandOffActions handOff={handOff} overflow={linkedActions.overflow} describedBy={nextNotesId} /> } : linkedActions}>
         <div className="factory-ask__body">
           {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
-          {chatDraft ? <TaggedLine kind={tag}>
+          {ticketStart ? null : chatDraft ? <TaggedLine kind={tag}>
             {linear ? <div className="factory-ask__draft-banner">
               <span className="factory-ask__draft-label">{linear.kind === 'sub_issues' ? t('asks.linear.subIssuesBanner') : linearHeading}</span>
               <PlanLineWait openedAt={ask.opened_at} />
@@ -2299,14 +2327,15 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
               setFolded(!folded);
             }} className="factory-ask__line">{line}</button></TaggedLine>}
           {headings.next && <div className="factory-ask__next-head">
-            <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>{suggester}
+            <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>{ticketStart ? tag && <AutoTag kind={tag} /> : suggester}
           </div>}
           {chatDraft && status !== 'open' && <p className="factory-ask__quiet">{t('asks.states.' + status)}</p>}
           {chatDraft && !linear && <ScrollBox label={label} text={ask.summary} id={radioGroupId + '-summary'}
             className="factory-ask__summary factory-ask-details__text" frameClassName="factory-ask__summary-frame">
             <AskText text={ask.summary} headingShift={2} />
           </ScrollBox>}
-          {!chatDraft && headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
+          {ticketStart ? <p id={radioGroupId + '-summary'} className="factory-wi-prepared__reason">{headings.question}</p>
+            : !chatDraft && headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
           {/* The text of a hand-off's or a declared stop's summary, or of a
               question, of more than one line, under the one line that names
               it. A folded card keeps the line. */}

@@ -58,7 +58,7 @@ export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChec
   codexCheckouts?: readonly CodexCheckout[], opened?: Pick<AnswerOptions, 'workItemId'>) => Promise<void | LaunchResult>;
 
 export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, workItemMode, ready, waits, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
-  recovery, refusalNote, startOff, underStart, models, modelMeta, removal = null, details }: StartCatalog & {
+  recovery, refusalNote, startOff, underStart, inlineStart, models, modelMeta, removal = null, details }: StartCatalog & {
   ask?: FactoryAsk;
   proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; work_kind?: WorkKind; part_label?: string; harness?: string; start_line?: string;
     model_alias?: string | null; start_line_heads?: StartLineHeads; repositories?: readonly SelectedRepository[] };
@@ -93,6 +93,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /** What the card draws right under its Start box, such as a hand-off's
    * folded summary (HostedStartComposer). */
   underStart?: ReactNode;
+  /** Settings and both actions in the work item's ticketless Start card. */
+  inlineStart?: { suggester: ReactNode };
   /** Takes a repository the hand-off's last start failed in off the work item. */
   removal?: RepositoryRemoval | null;
   /** The card in Details: the checks go in the Before tab and the action row
@@ -431,6 +433,16 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      words, which the sidecar records for the picked harness at the go. Only a
      coordinator proposes an agent, so the line names it by its kind. */
   const offered = ask?.proposal;
+  const startLine = later && <div className="factory-handoff__line">
+    <label><span id={startLineLabel} className={inlineStart ? 'sr-only' : undefined}>{t('handoff.startLine')}</span>
+      <textarea rows={2} value={line} readOnly={Boolean(approved || held || launching || running)}
+        onChange={event => { setEditedLine(event.target.value); setCopyStatus(''); }} />
+    </label>
+    <Button size="sm" variant="subtle" disabled={!line} aria-describedby={startLineLabel} onClick={async () => {
+      setCopyStatus(await copyText(line) ? 'copied' : 'copyFailed');
+    }}>{t('turnActions.copy', { ns: 'chat' })}</Button>
+    {copyStatus && <span role="status">{t('turnActions.' + copyStatus, { ns: 'chat' })}</span>}
+  </div>;
   /* In Details they lead the Before tab, inside the composer. The note on
      changed repositories names no button: Start reads Start anyway where a
      check warns. */
@@ -458,7 +470,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       pick={pick} onPick={choosePick} freezePick={held || Boolean(approved) || running !== null} approvedPick={held || Boolean(approved)}
       onBegin={begin} onStart={start}
       handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready, deferWaits: waits, suggested } : undefined}
-      underStart={underStart} details={details} asks={repositories.asking}
+      underStart={underStart} inlineStart={inlineStart} details={details} asks={repositories.asking}
       summary={!startable ? <>{details && lead}<p role="note">{t('asks.laterAgentWaits', { agent })}</p></> : <>
         {details && lead}
         {autoClick && <p role="note">{t('launch.refusals.go_auto_skips_asks')}</p>}
@@ -475,16 +487,10 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         {permission && <PermissionLine view={permission} flowAgent={proposal.flow_agent} agent={agent} workItemMode={workItemMode}
           model={pick.model} />}
         {writerOpening && !repositories.asking && <WorktreeCheck call={preview.call} agent={agent} onHolderEnded={preview.refresh} />}
-        {later && <div className="factory-handoff__line">
-          <label><span id={startLineLabel}>{t('handoff.startLine')}</span>
-            <textarea rows={2} value={line} readOnly={Boolean(approved || held || launching || running)}
-              onChange={event => { setEditedLine(event.target.value); setCopyStatus(''); }} />
-          </label>
-          <Button size="sm" variant="subtle" disabled={!line} aria-describedby={startLineLabel} onClick={async () => {
-            setCopyStatus(await copyText(line) ? 'copied' : 'copyFailed');
-          }}>{t('turnActions.copy', { ns: 'chat' })}</Button>
-          {copyStatus && <span role="status">{t('turnActions.' + copyStatus, { ns: 'chat' })}</span>}
-        </div>}
+        {inlineStart ? <details className="factory-ticket-start__prompt">
+          <summary>{t('handoff.startLine')}</summary>
+          {startLine}
+        </details> : startLine}
         {agentSkills.length > 0 && <ul className="factory-launch-checks">
           {agentSkills.map(line => <CheckRow key={line.skill} icon="info">{line.text}</CheckRow>)}
         </ul>}

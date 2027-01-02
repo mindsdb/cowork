@@ -240,6 +240,11 @@
 }
 .factory-wi__strip > .factory-stage-row__cards { margin: 0; }
 .factory-wi__strip > .factory-stage-row__handoff { padding-bottom: 0; }
+/* A long hand-off or a short window must still leave Start reachable.
+   At narrow widths the page already scrolls the whole left pane. */
+@container factory-wi (width >= 900px) {
+  .factory-wi__strip:has(.factory-ask--ticket-start) { max-height: 100%; overflow-y: auto; }
+}
 
 /* The session window fills its column, 14px under the rule and on the 22px
    gutter, and scrolls inside itself. With no session, the column scrolls
@@ -715,6 +720,11 @@
   min-height: 24px;
   margin: 0;
   color: var(--ink);
+}
+.factory-wi-props dd.factory-wi-props__ticket {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  overflow-wrap: anywhere;
 }
 .factory-wi-props dd.factory-wi-props__none {
   color: var(--ink-3);
