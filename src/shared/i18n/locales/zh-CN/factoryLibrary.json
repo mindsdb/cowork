@@ -59,7 +59,7 @@
   "pageLoadError": "无法加载此页面。",
   "retry": "重试",
   "loading": "正在加载…",
-  "description": "描述",
+  "description": "用户故事",
   "workItem": "工作项",
   "unreadFirst": "未读优先",
   "unreadOnly": "仅显示未读页面",
@@ -311,6 +311,7 @@
       "page_file_unreadable": "Cowork 无法读取页面的文件",
       "page_file_too_large": "页面的文件过大",
       "page_file_link": "页面的文件是符号链接",
+      "user_story_signed": "此文本不包含你签核的计划。请合并较新的版本后再保存",
       "not_found": "页面已不存在",
       "invalid": "资料库拒绝了该文本",
       "outdated": "资料库的版本早于此窗口，无法保存更改",
@@ -331,6 +332,7 @@
       "external": "合并已停止：你和 Cowork 外部的编辑更改了相同的行。每处冲突都已标出。",
       "user": "合并已停止：你的草稿和你的另一次保存更改了相同的行。每处冲突都已标出。",
       "back": "返回草稿",
+      "copyFirst": "请先复制要保留的内容：“放弃”会丢弃你的草稿并打开最新版本。",
       "yourDraft": "你的草稿",
       "mark": "冲突："
     }

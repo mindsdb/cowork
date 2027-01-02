@@ -1,6 +1,6 @@
 /*
  * What a Linear card asks to write, in full. LinearWritePreview is the text
- * to read: a ticket's draft, the parts' sub-issues under their parent, or an
+ * to read: a ticket's text, the parts' sub-issues under their parent, or an
  * update's changes, with the lines that a description's change removes and
  * adds marked. It scrolls on its own once it runs long (ScrollBox), so no
  * part or change is cut without a sign of it. LinearTicketForm takes its
@@ -10,6 +10,7 @@
 import { useId } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS } from '../../../../shared/factory-contract';
+import Button from '../../components/ui/Button';
 import { Input, Textarea } from '../../components/ui/Input';
 import { priorityLabel } from '../inbox/inboxLabels';
 import { passageDiff, type PassageSide } from './passageDiff';
@@ -103,6 +104,18 @@ export function LinearWritePreview({ write, label, workItem }: { write: LinearWr
       </>}
     </div>
   </ScrollBox>;
+}
+
+/** The line of a ticket's card whose User story changed under the user's own
+ * text. Create waits until the user keeps their text or takes the User
+ * story's, so the ticket never drops that change unseen. */
+export function TicketBehindNotice({ disabled, onKeep, onTakeStory }: { disabled: boolean; onKeep: () => void; onTakeStory: () => void }) {
+  const { t } = useTranslation('factory');
+  return <div role="alert" className="factory-ask__ticket-behind">
+    <p>{t('asks.linear.behind')}</p>
+    <Button size="sm" disabled={disabled} onClick={onKeep}>{t('asks.linear.keepMine')}</Button>
+    <Button size="sm" disabled={disabled} onClick={onTakeStory}>{t('asks.linear.storyText')}</Button>
+  </div>;
 }
 
 /** The ticket's two fields, whose unsaved text every copy of the card shares.

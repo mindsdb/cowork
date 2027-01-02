@@ -76,7 +76,7 @@ import { versionListOf } from '../cowork/factory/library/versionListFixtures';
    there, with no Terminal. A
    version the page saves of a note lands in `window.fixtureSaves`, in the
    order it came, and the note reads as that version from then on. ?tray=note
-   and ?tray=thread put a note, or an answered send, in its Description's tray.
+   and ?tray=thread put a note, or an answered send, in its User story's tray.
    ?file=unreadable makes every page's file one Cowork can't read. */
 
 const params = new URLSearchParams(window.location.search);
@@ -144,7 +144,7 @@ function savedPage(pageId: string) {
   const version = page.version + saves.length;
   return { ...page, body_markdown: last.body_markdown, version, head_version: version };
 }
-/* What the Description's tray holds: with ?tray=note, one note on its first
+/* What the User story's tray holds: with ?tray=note, one note on its first
    line of words, and with ?tray=thread, one answered send about that line. */
 const notesPageId = scene.snapshot.work_items.find(item => item.id === scene.workItemId)?.notes_page_id;
 const described = scene.pages.find(row => row.page_id === notesPageId);
@@ -212,7 +212,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     return answer({ sends: url.searchParams.get('work_item_id') === scene.workItemId ? scene.sends : [] } satisfies TraySendList);
   }
   /* The tray of the Library page the scene opens, or of its work item's
-     Description: its notes, its sends and their threads. */
+     User story: its notes, its sends and their threads. */
   if (path === FACTORY_TRAY_NOTES_PATH && init?.method === 'POST') {
     const { page_id, anchor, note } = JSON.parse(String(init.body)) as TrayNoteCreate;
     const row: TrayNote = { note_id: 'note-' + (trayNotes.length + 1), page_id, project_id: PROJECT_ID, anchor, note: note ?? null,
@@ -259,7 +259,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     fixtureSaves.push(save);
     return answer({ page_id: save.page_id, version: savedPage(save.page_id)?.version ?? 1, concurrent_with: null }, 201);
   }
-  /* The versions of the page the scene's versions name: the sync job's description, or the library scene's finding. */
+  /* The versions of the page the scene's versions name: the sync job's User story, or the library scene's finding. */
   const pageVersions = versions ? scene.versions.filter(row => row.page_id === versions[1]) : [];
   if (versions && pageVersions.length > 0) {
     if (versions[2] === undefined) return answer(versionListOf(pageVersions));

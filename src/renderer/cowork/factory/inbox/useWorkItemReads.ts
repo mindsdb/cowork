@@ -1,18 +1,17 @@
 /*
  * The two reads a work item's page makes beyond the Inbox's snapshot: the
  * Library pages on the work item, which nest under their writers, and the
- * description's versions that agents saved, with each block each added, for
- * Activity and the description's labels. The page list reads again when the
- * Inbox reports a Library file change that may touch it (workItemPagesRead)
- * and when a version names a page it shows, and the description's versions
- * when the Inbox reports one that may touch them (workItemFileRead), so a
- * finding an agent saves, or a note it appends to the description, shows
- * with no reload.
+ * User story's versions that agents saved, with each block each added, for
+ * Activity. The page list reads again when the Inbox reports a Library file
+ * change that may touch it (workItemPagesRead) and when a version names a
+ * page it shows, and the User story's versions when the Inbox reports one
+ * that may touch them (workItemFileRead), so a finding an agent saves, or a
+ * note it appends to the User story, shows with no reload.
  * A saved version never changes, so the page compares each version with the
  * one before it once, keeps the blocks it found, and then reads only the
  * version list and the versions saved since. It keeps the blocks of the
- * versions the description shows and one body, so an open page holds no
- * more as agents keep appending. A failed read keeps the last answer it had,
+ * versions Activity shows and one body, so an open page holds no more as
+ * agents keep appending. A failed read keeps the last answer it had,
  * says it failed only when it has none, and reads again on `retry`.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -32,8 +31,8 @@ function useRetry(): [number, () => void] {
 }
 
 /* How many of the newest versions agents saved the page reads, each once.
-   An older agent version keeps no label in the description and no row in
-   Activity, and the Versions panel still names its writer. */
+   An older agent version has no row in Activity, and the Versions panel
+   still names its writer. */
 export const DESCRIPTION_VERSIONS = 50;
 
 const NO_WRITES: ReadonlyMap<string, number> = new Map();
@@ -69,10 +68,10 @@ export function useWorkItemPages(projectId: string, workItemId: string, fileRead
   return { value: current ? read.pages : [], failed: current && read.failed && read.pages.length === 0, retry };
 }
 
-/* The key of a version in what a description read keeps. */
+/* The key of a version in what a User story read keeps. */
 const versionKey = (pageId: string, version: number) => pageId + '\n' + version;
 
-/* What the description reads keep between reads, by page and version: the
+/* What the User story reads keep between reads, by page and version: the
    blocks each version an agent saved added (addedBlocks), and the body of
    the newest version read, the one the next append adds to. */
 export interface DescriptionCache {
@@ -89,8 +88,8 @@ export function emptyDescriptionCache(): DescriptionCache {
    toward the cap. A read compares only the versions `cache` holds no blocks
    for, so after the first read it reads the bodies of the versions saved
    since and of the one before each. When that earlier body can't be read,
-   the version shows no blocks and keeps none, so the user's own lines never
-   take the agent's label, and the next read tries again. A read that
+   the version shows no blocks and keeps none, so Activity never quotes the
+   user's own lines as the agent's, and the next read tries again. A read that
    settles leaves in `cache` only the blocks of the versions it shows and
    the body of the newest version, which drops those of versions that left
    the newest DESCRIPTION_VERSIONS and of another page that the hook read

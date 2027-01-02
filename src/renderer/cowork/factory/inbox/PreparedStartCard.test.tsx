@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import userEvent from '@testing-library/user-event';
@@ -102,9 +104,10 @@ function firstStart(kind: WorkKind | null, fields: Partial<FactoryAsk> = {}): Fa
 }
 
 const answer = vi.fn();
-function show(kind: WorkKind | null, held: WorkItemSuggestion | null, asks = [firstStart(kind)], modelMeta?: StartCatalog['modelMeta']) {
+function show(kind: WorkKind | null, held: WorkItemSuggestion | null, asks = [firstStart(kind)], modelMeta?: StartCatalog['modelMeta'],
+  notes: string | null = null) {
   return render(<WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS} modelMeta={modelMeta}
-    workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: kind, suggestion: held }} live />);
+    workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: kind, suggestion: held, coordinator_notes: notes }} live />);
 }
 const card = () => screen.getByRole('region', { name: 'Plan' });
 const startButton = () => within(card()).getByRole('button', { name: /^Start( anyway)?$/ });
@@ -211,6 +214,13 @@ describe('Plan’s card on a prepared work item', () => {
     expect(line()).toBeNull();
   });
 
+  it('keeps the line, the tag and Start on one center line in the foot', () => {
+    const css = readFileSync(join(__dirname, 'prepared-start-card.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (selector: string) => new RegExp(`(?:^|\\n)\\.${selector} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    expect(rule('factory-wi-prepared__foot')).toMatch(/align-items:\s*center;/);
+    expect(rule('factory-wi-prepared__line')).not.toMatch(/align-self/);
+  });
+
   /* The sidecar gives a first start no answer for Auto, so in an Auto work
      item the card needs you, as the row it stands in for would say. */
   it('shows "Needs you" beside Start in the foot in an Auto work item, and shows no tag in a Manual one', async () => {
@@ -251,6 +261,36 @@ describe('Plan’s card on a prepared work item', () => {
     await waitFor(() => expect(startButton()).toBeEnabled());
     expect(within(card()).queryByRole('alert')).toBeNull();
     expect(effort()).toHaveTextContent(/^Medium$/);
+  });
+
+  it("folds the coordinator's notes for Plan under its reason, and says whose reading they are once open", async () => {
+    show('small_fix', suggestion(), undefined, undefined, '- The test waits on a **fixed port**.\n- Ask about the timeout.');
+    const fold = within(card()).getByRole('button', { name: 'The coordinator’s notes' });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Ask about the timeout.')).toBeNull();
+    await userEvent.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(within(card()).getByText('fixed port').closest('li')).toHaveTextContent('The test waits on a fixed port.');
+    expect(within(card()).getByText('Ask about the timeout.')).toBeVisible();
+    expect(within(card()).getByText('This is the coordinator’s reading, not your words.')).toBeVisible();
+    expect(within(card()).getByText('One flaky test.')).toBeVisible();
+  });
+
+  it('shows the notes where the work item carries no suggestion, as with "Suggest each agent’s picks" off', () => {
+    show('small_fix', null, undefined, undefined, 'Ask about the timeout.');
+    expect(within(card()).getByRole('button', { name: 'The coordinator’s notes' })).toBeVisible();
+    expect(line()).toBeNull();
+  });
+
+  it("offers no notes where the coordinator left none, or on another agent's card, whose start line quotes none", () => {
+    const view = show('small_fix', suggestion());
+    expect(screen.queryByRole('button', { name: 'The coordinator’s notes' })).toBeNull();
+    view.unmount();
+    const pr = firstStart('pr_review');
+    show('pr_review', suggestion({ work_kind: 'pr_review' }), [{ ...pr, proposal: { ...pr.proposal!, flow_agent: 'pr_review' } }],
+      undefined, 'Read the tests first.');
+    expect(screen.getByRole('region', { name: 'PR review' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'The coordinator’s notes' })).toBeNull();
   });
 
   it('marks only the model when the suggestion names only a model', async () => {
