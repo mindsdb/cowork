@@ -40,6 +40,7 @@ import {
   type QuitAskAgents, type RestoreCard, type RestoreStopNotice,
   type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
+import { QUEUED_START_MARKER, type CancelQueuedStartResult, type QueuedStartChange, type ReadyQueuedStart } from '../../shared/factory-queued-start';
 import { readSendQueueAction, readSendTypeRequest, type SendQueueSnapshot } from '../../shared/factory-send-queue';
 import type { TrayReopenCheckOutcome } from '../../shared/factory-tray';
 import { LAUNCH_CHECK_CODES, type LaunchCheckContext } from '../../shared/factory-launch-checks';
@@ -80,7 +81,10 @@ import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type Lau
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
-import { createLaunchClient, reportMissingTranscript, sidecarTakesConfigDir, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
+import {
+  createLaunchClient, createQueuedStartClient, reportMissingTranscript, sidecarTakesConfigDir, type LaunchClient, type RestorableTabsResult,
+  type SidecarTarget,
+} from './launch-client';
 import { buildTabEnv } from './launch-env';
 import { createFactoryLauncher, TYPING_CLOCK, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
 import { readFactoryMemory } from './memory-reading';
@@ -109,6 +113,7 @@ import {
   type TrayRetrier, type TraySender, type TrayTyping,
 } from './tray-send';
 import { createTrayReopen, readTrayReopenCheckRequest, readTrayReopenRequest, type TrayReopenCalls } from './tray-reopen';
+import { createQueuedStarter, queuedLaunchOptions, type QueuedStarter } from './queued-start';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { diskTrustWrites, readClaudeTrustFolders, recordClaudeTrust, type GitRoots } from './claude-trust';
@@ -551,9 +556,10 @@ export function parseWorktreeTarget(value: unknown): WorktreeTarget | null {
   if (!record(value) || typeof value.workItemId !== 'string' || !WORK_ITEM_ID_PATTERN.test(value.workItemId)
     || typeof value.flowAgent !== 'string' || !writesCode(value.flowAgent)
     || (value.expectedHolder !== null && !validStopSessionId(value.expectedHolder))
-    || (value.partLabel !== undefined && !validPartLabel(value.partLabel))) return null;
+    || (value.partLabel !== undefined && !validPartLabel(value.partLabel))
+    || (value.takeBackground !== undefined && value.takeBackground !== true)) return null;
   return { workItemId: value.workItemId, flowAgent: value.flowAgent, expectedHolder: value.expectedHolder,
-    ...(value.partLabel !== undefined && { partLabel: value.partLabel }) };
+    ...(value.partLabel !== undefined && { partLabel: value.partLabel }), ...(value.takeBackground === true && { takeBackground: true }) };
 }
 
 /* A writer's opening from the window, or null when it is malformed. */
@@ -561,9 +567,10 @@ export function parseWorktreeOpening(value: unknown): WorktreeOpening | null {
   if (!record(value) || !isAskId(value.ask_id) || !positive(value.opened_seq)
     || typeof value.work_item_id !== 'string' || !WORK_ITEM_ID_PATTERN.test(value.work_item_id)
     || typeof value.flow_agent !== 'string' || !writesCode(value.flow_agent)
-    || (value.part_label !== undefined && !validPartLabel(value.part_label))) return null;
+    || (value.part_label !== undefined && !validPartLabel(value.part_label))
+    || (value.take_background !== undefined && value.take_background !== true)) return null;
   return { ask_id: value.ask_id, opened_seq: value.opened_seq, work_item_id: value.work_item_id, flow_agent: value.flow_agent,
-    ...(value.part_label !== undefined && { part_label: value.part_label }) };
+    ...(value.part_label !== undefined && { part_label: value.part_label }), ...(value.take_background === true && { take_background: true }) };
 }
 
 /* The coordinator proposal a hand-off's Start names: its ask id and the opening its card shows. */
@@ -640,6 +647,20 @@ function isLaunchOptions(value: unknown): value is LaunchOptions {
     && (serviceItem === undefined || (typeof serviceItem === 'string' && WORK_ITEM_ID_PATTERN.test(serviceItem) && expectedOpenedSeq !== undefined))
     && (acknowledgedWarnings === undefined || (Array.isArray(acknowledgedWarnings) && acknowledgedWarnings.length <= LAUNCH_CHECK_CODES.length
       && acknowledgedWarnings.every(warning => record(warning) && warning.level === 'warning' && (LAUNCH_CHECK_CODES as readonly unknown[]).includes(warning.code))));
+}
+
+/* A Codex tab's checkouts go to the launcher with `~` expanded. */
+function withExpandedCheckouts(options: LaunchOptions): LaunchOptions {
+  return options.codexCheckouts === undefined ? options
+    : { ...options, codexCheckouts: expandCheckouts(options.codexCheckouts, homedir()) };
+}
+
+/* A queued Start's launch options, which pass the check of the window's own,
+   since the sidecar keeps the click's checks and checkouts as the window sent
+   them. Null when they don't. */
+export function readQueuedStartOptions(row: ReadyQueuedStart): LaunchOptions | null {
+  const options: unknown = queuedLaunchOptions(row);
+  return isLaunchOptions(options) ? withExpandedCheckouts(options) : null;
 }
 
 function positive(n: unknown): n is number {
@@ -985,7 +1006,13 @@ export function bindFactoryLaunchDocument(window: BrowserWindow): void {
     void agentStops?.ready();
   };
   bind();
-  window.webContents.on('did-navigate', bind);
+  /* A new window can follow a closed one, whose close stopped the queued
+     Starts. A page that loads again only reads their list. */
+  void queuedStarts?.start();
+  window.webContents.on('did-navigate', () => {
+    bind();
+    void queuedStarts?.ready();
+  });
 }
 
 function documentCanAccess(window: BrowserWindow): boolean {
@@ -1266,8 +1293,7 @@ export function registerFactoryLaunchHandlers(
     if (setupAction !== undefined && setupAction !== 'retry' && setupAction !== 'start_anyway') return notMainFrame;
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = launcher.launch(askId, setupAction, options?.codexCheckouts === undefined ? options
-      : { ...options, codexCheckouts: expandCheckouts(options.codexCheckouts, homedir()) });
+    const result = launcher.launch(askId, setupAction, options && withExpandedCheckouts(options));
     return result.then((answer) => trusted(event) && documents.get(window) === origin ? answer : notMainFrame);
   });
   ipcMain.handle(IPC.FACTORY_TERMINAL_VISIBILITY, (event, sessionId: unknown, visible: unknown) => {
@@ -1593,6 +1619,40 @@ export function pushSendQueue(mainWindow: () => BrowserWindow | null, canAccess 
   };
 }
 
+/* A queued Start that began or ended, pushed to the main window while its
+   document belongs to the current store. */
+export function pushQueuedStart(mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): (change: QueuedStartChange) => void {
+  return (change) => {
+    const window = mainWindow();
+    if (!window || window.isDestroyed() || !canAccess(window)) return;
+    try {
+      window.webContents.send(IPC.FACTORY_QUEUED_START_CHANGED, change);
+    } catch (error) {
+      diagnostic('main.factory.queued-start', 'WARNING', 'factory_queued_start_push_failed', error);
+    }
+  };
+}
+
+/* The longest queued_at a Cancel may name, past any ISO 8601 time's length. */
+const QUEUED_AT_MAX_CHARS = 64;
+
+/* A queued_at the sidecar wrote: an ISO 8601 time. */
+function isQueuedAt(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= QUEUED_AT_MAX_CHARS && Number.isFinite(Date.parse(value));
+}
+
+/* The window's Cancel of a queued Start, for the main window's top frame
+   alone. A caller or a request this refuses cancels nothing. */
+export function registerFactoryQueuedStartHandler(
+  starter: Pick<QueuedStarter, 'cancel'>, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  ipcMain.handle(IPC.FACTORY_QUEUED_START_CANCEL, async (event, askId: unknown, queuedAt: unknown): Promise<CancelQueuedStartResult> => {
+    if (!trusted(event) || !isAskId(askId) || !isQueuedAt(queuedAt)) return { ok: false, reason: 'failed' };
+    return starter.cancel(askId, queuedAt);
+  });
+}
+
 const SEND_QUEUE_CLOCK: SendQueueClock = {
   now: () => performance.now(),
   after: (ms, run) => {
@@ -1611,6 +1671,7 @@ let agentStops: AgentStops | undefined;
 let agentProcesses: AgentProcesses | undefined;
 let agentList: AgentList | undefined;
 let sendQueue: SendQueue | undefined;
+let queuedStarts: QueuedStarter | undefined;
 /* The start again of a writer whose plan's approval the sidecar holds. */
 let planRestart: PlanRestartService | undefined;
 /* The signed-in store's unsent Chat text. */
@@ -1702,6 +1763,19 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     untyped: (sessionId, launchSeq, text) => currentLauncher.planGoUntyped(sessionId, launchSeq, text),
   });
   registerFactoryPlanRestartHandler(planRestart, mainWindow);
+  /* The launches belong to the account's store and not to the page, so a
+     reload ends none: each step asks the launcher's own scope and no
+     document. */
+  const servedBy = launchClient;
+  queuedStarts ??= createQueuedStarter({
+    client: createQueuedStartClient({ fetch: (url, init) => fetch(url, init), sidecar: launchSidecarTarget }),
+    servesMarker: () => servedBy.servesMarker(QUEUED_START_MARKER),
+    launcher: currentLauncher,
+    scope: () => (factoryQuitting() ? null : factoryScopeKey()),
+    options: readQueuedStartOptions,
+    push: pushQueuedStart(mainWindow),
+  });
+  registerFactoryQueuedStartHandler(queuedStarts, mainWindow);
   registerFactoryPicksRestartHandler(createPicksRestart({
     restart: (sessionId, launchSeq) => currentLauncher.restartForPicks(sessionId, launchSeq),
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
@@ -1780,9 +1854,17 @@ export function factoryCoordinatorStopped(): void {
 
 /* The notifier stream read a new snapshot, as it does at Cowork's start and
    once a project was deleted: the Stop poll learns which deleted projects'
-   coordinators it still has to end. */
+   coordinators it still has to end, and the queued Starts read which folders
+   are free. */
 export function factorySnapshotRead(): void {
   void agentStops?.ready();
+  void queuedStarts?.ready();
+}
+
+/* The notifier stream read an event that can free a folder or end a queue,
+   which is every kind but the ones its quietEvents names. */
+export function factoryEventRead(): void {
+  void queuedStarts?.ready();
 }
 
 /* The newest agent-list read of a Claude Code agent this app launched, or
@@ -1812,10 +1894,13 @@ export async function reregisterFactoryInference(): Promise<void> {
    a quit, a crash or a sign-out stopped, the agent list posts to the new
    sidecar at once rather than at its next tick, and the send queue returns
    the sends a quit, a crash or a switch left queued, at the first ready of
-   each store in this app run (send-queue.ts's startRead). The hook waits for none of them:
+   each store in this app run (send-queue.ts's startRead). The queued Starts
+   read their list at once, and again once the restore settled, since an agent
+   it brought back can hold a folder. The hook waits for none of them:
    run() and kick() log their own failures and never reject. */
 export async function restoreFactoryAgents(): Promise<void> {
-  void restore?.run();
+  void queuedStarts?.start();
+  void restore?.run().then(() => queuedStarts?.ready());
   void agentList?.kick();
   void sendQueue?.startRead().catch(() => diagnostic('main.factory.send-queue', 'WARNING', 'factory_send_queue_start_read_failed'));
   await agentStops?.ready();
@@ -1869,6 +1954,7 @@ export async function stopFactoryAgents(): Promise<void> {
   /* A quit types nothing more and reports nothing: the sidecar's quit
      receipt returns each queued tray send. */
   sendQueue?.stop();
+  queuedStarts?.stop();
   agentStops?.clear();
   agentList?.stop();
   await launcher?.stopAll();
@@ -1878,6 +1964,9 @@ export async function stopFactoryAgents(): Promise<void> {
    agent stops as a quit stops it and keeps its row, so the account's next
    start brings it back. */
 export async function stopFactoryAgentsKeepingRows(): Promise<void> {
+  /* An agent that stops can free a folder, and no queued Start takes it for
+     an account that is leaving. */
+  queuedStarts?.stop();
   /* Each queue drains first, while the sidecar still serves the account
      whose sends they are: the drain reaches that store through the running
      sidecar, even when the account record already names the next account. */
@@ -1893,7 +1982,8 @@ export async function stopFactoryAgentsKeepingRows(): Promise<void> {
    the words come back to their box in this run. */
 export function restoreFactoryAgentsAgain(): Promise<void> {
   void sendQueue?.startRead().catch(() => diagnostic('main.factory.send-queue', 'WARNING', 'factory_send_queue_start_read_failed'));
-  return restore?.again() ?? Promise.resolve();
+  void queuedStarts?.start();
+  return (restore?.again() ?? Promise.resolve()).then(() => { void queuedStarts?.ready(); });
 }
 
 /* Whether a hosted agent's CLI this app started, `claude` or `codex`, still

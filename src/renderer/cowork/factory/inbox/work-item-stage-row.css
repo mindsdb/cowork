@@ -28,6 +28,16 @@
   min-height: 46px;
 }
 
+/* The note of a replaced ask, over the line that asks the one below it. */
+.factory-stage-row__note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.factory-stage-row__note:empty { display: none; }
+
 /* The stage's words: "● Build · Code · Working", or "● Build asks: …". A
    long question ends in an ellipsis, and its card holds it whole. */
 .factory-stage-row__words {
@@ -70,7 +80,7 @@
 
 /* Working in the boards' light cyan (`.wk`, #67E8F9 in Normal Dark), the
    Ultracode ink, as the Inbox's New mark draws it (new-and-reminded.css). */
-.factory-stage-row[data-state="working"] .factory-stage-row__state {
+.factory-stage-row:is([data-state="working"], [data-state="finishing"]) .factory-stage-row__state {
   color: var(--factory-ultracode-ink);
 }
 
@@ -393,13 +403,23 @@ button.factory-stage-row__step:focus-visible {
   width: min(520px, calc(100vw - 40px));
 }
 
-.factory-stage-row__answers:has(.factory-stage-row__cut-head) {
+.factory-stage-row__cut-cards {
   width: min(600px, calc(100vw - 40px));
 }
 
-/* Over cut-off requests: their count in the warning's text color, then the
-   order the cards take. The count is a span, since Dark's bold rule
-   (globals.css) paints every b in the brightest ink. */
+/* A narrow page, such as one beside a session's window, moves the cut-off
+   button and the action under the words rather than cut them. */
+@container factory-wi (width < 660px) {
+  .factory-stage-row__line:has(> .factory-stage-row__cut-off) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 6px 0;
+  }
+}
+
+/* Over cut-off requests: their count in the ink, then the order the cards
+   take. The count is a span, since Dark's bold rule (globals.css) paints
+   every b in the brightest ink. */
 .factory-stage-row__cut-head {
   display: flex;
   align-items: baseline;
@@ -411,7 +431,7 @@ button.factory-stage-row__step:focus-visible {
 }
 
 .factory-stage-row__cut-count {
-  color: var(--warning-text);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 600;
 }
@@ -419,8 +439,6 @@ button.factory-stage-row__step:focus-visible {
 /* R7-Asks-Kept's cut-off request cards: plain cards 10px apart on the
    popover's 12px padding, rather than a live ask's amber card, with their
    buttons on a row of their own under the text. */
-.factory-stage-row__answers:has(.factory-stage-row__cut-head) { padding: 12px; }
-.factory-stage-row__answers div:has(> .factory-ask--kept) + div:has(> .factory-ask--kept) { margin-top: 2px; }
 .factory-stage-row__answers .factory-ask--kept {
   border-color: var(--line-2);
   border-radius: 10px;

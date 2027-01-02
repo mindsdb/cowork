@@ -10,7 +10,7 @@ import { currentLocale, useTranslation } from './lib/i18n';
 import { factoryLaunch } from './platform/host';
 
 /* The line that counts what waits for the user after the quit: "2 plans
-   and a question are waiting for you. They'll still be in your Inbox." Its
+   and a question are waiting for you. They'll wait on their agents' pages." Its
    parts are the non-zero counts, in the order plans, questions, requests,
    joined as the locale joins a list, with the first letter upper-cased. */
 function keptLine(t: TFunction, kept: KeptOnQuit, locale: string): string {

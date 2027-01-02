@@ -428,7 +428,7 @@ it("folds a repeated agent's question and its request to end into one card on th
   expect(screen.queryByRole('heading', { name: 'End Build?' })).toBeNull();
 });
 
-it("shows the work item's open cut-off requests on its page, and leaves another item's and a closed one out", () => {
+it("lists none of the work item's cut-off requests in its strip: the stage row opens them", () => {
   const ITEM = '00000001-0000-4000-8000-000000000001';
   const on = { session_id: 'build-1', work_item_id: ITEM };
   const asks = [
@@ -437,12 +437,12 @@ it("shows the work item's open cut-off requests on its page, and leaves another 
     keptAsk('kept-question', {}, on),
     keptAsk('kept-pr', { shown: { shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'feat/retry', base: 'staging', title: 'Retry' } },
       original_kind: 'reaches_people', actions: ['ask_again', 'dismiss'], answer_max_chars: null }, on),
-    keptAsk('kept-elsewhere', {}, { ...on, work_item_id: '00000002-0000-4000-8000-000000000002' }),
-    keptAsk('kept-closed', {}, { ...on, state: 'withdrawn' }),
+    ask('live', { ...on, kind: 'question', source: 'mcp', expiry_effect: 'no_answer', summary: 'Which branch?', opened_seq: 6,
+      questions: [{ text: 'Which branch?', options: [], multi_select: false, is_other: true }] }),
   ];
   render(<WorkItemStartAsks workItemMode="manual" storeKey="owner" asks={asks} answer={vi.fn()} workItemId={ITEM} projectId="p1" />);
-  expect(screen.getAllByRole('group', { name: /^Cut-off request / }).map(row => row.getAttribute('data-factory-ask')).sort())
-    .toEqual(['kept-plan', 'kept-pr', 'kept-question']);
+  expect(screen.queryByRole('group', { name: /^Cut-off request / })).toBeNull();
+  expect(askRow(/Which branch\?$/)).toBeVisible();
 });
 
 it.each(WORK_ITEM_MODES)("lists Build's permission and a hook's sign-off with no hand-off in a %s work item, with no Sign off to send", mode => {

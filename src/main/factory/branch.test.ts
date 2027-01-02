@@ -262,6 +262,16 @@ describe('the branch routes with the paired sidecar', () => {
     expect(posts[0].headers).toEqual({ ...TARGET.headers, [FACTORY_SIGNED_IN_HEADER]: '1' });
   });
 
+  it("reads a queued Start's wait for its folder, and hands the send the signal that ends it", async () => {
+    const { api, posts } = branch(answered(409, { error: 'queue_waits' }));
+    const approval = { decision: 'start' as const, opened_seq: 7, queued_at: '2026-12-30T15:04:05Z',
+      pick: { model: null, effort: null, ultracode: false }, memory_level: null };
+    const { signal } = new AbortController();
+    expect(await api.create(BUILD, 'ask_1', YES, approval, signal)).toEqual({ ok: false, refusal: { error: 'queue_waits' } });
+    expect(posts[0].body).toMatchObject({ approval });
+    expect(posts[0].signal).toBe(signal);
+  });
+
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
   it.skipIf(!sidecar)('takes the bodies desktop main sends and answers the shapes it reads', () => {
     const check = { flow_agent: 'build', name: BUILD.name, environment: ENV } satisfies BranchBody;

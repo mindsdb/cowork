@@ -4,7 +4,7 @@ import type { WorkItemPart } from '../workItems';
 import { agent, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import { stageRowView } from './stageRowView';
-import { agentWork, stageState, stepAnswered, stopApproved, wasSentBack, workDot, workTone } from './stageState';
+import { agentWork, stageState, stageWordKey, stepAnswered, stopApproved, waitsForReply, wasSentBack, workDot, workTone } from './stageState';
 
 const ID = workItemUuid(12);
 
@@ -24,6 +24,7 @@ const states = (entry: InboxEntry) => FLOW.map(stage => stageState(entry, stage)
 const plan = agent('plan', ID, { flow_agent: 'start_work', group: 'idle', state: 'idle' });
 const build = (fields: Partial<InboxAgent> = {}) => agent('build', ID, fields);
 const idleBuild = build({ group: 'idle', state: 'idle' });
+const REPLY = { question: 'Fix it here too?', cut: false, turn_index: 3, since: '2026-12-04T11:26:00Z' };
 const own = (kind: FactoryAsk['kind'], fields: Partial<FactoryAsk> = {}) => ask('a1', { kind, session_id: 'build', work_item_id: ID, ...fields });
 const nextReview = own('next_agent', { handoff: { kind: 'next', flow_agent: 'build', report_written: true } });
 
@@ -32,8 +33,27 @@ describe('a stage', () => {
     expect(states(entryOf({ done_stage_session: 'build' }, [plan, idleBuild], [nextReview]))).toEqual(['done', 'done', 'not_started']);
   });
 
-  it('reads done while the signed-off agent still opens its draft PR', () => {
-    expect(states(entryOf({ done_stage_session: 'build' }, [plan, build()]))[1]).toBe('done');
+  it('reads finishing while the signed-off agent still runs its turn, such as to open its draft PR', () => {
+    expect(states(entryOf({ done_stage_session: 'build' }, [plan, build()]))[1]).toBe('finishing');
+  });
+
+  it('reads finishing while text is on its way to the signed-off agent', () => {
+    expect(states(entryOf({ done_stage_session: 'build' }, [plan, { ...idleBuild, text_on_its_way: true }]))[1]).toBe('finishing');
+  });
+
+  it.each<[string, Partial<InboxAgent>]>([
+    ['a background task it left running', { state: 'waiting_outside', line_code: 'background_tasks', background_tasks: 1 }],
+    ['a wakeup it set', { pending_wakeups: 1 }],
+    ['its usage limit', { state: 'limit_reached' }],
+  ])('reads finishing while the signed-off agent waits on %s, and done after it', (_what, waits) => {
+    const signed = { done_stage_session: 'build' };
+    expect(states(entryOf(signed, [plan, { ...idleBuild, ...waits }]))).toEqual(['done', 'finishing', 'not_started']);
+    expect(states(entryOf(signed, [plan, idleBuild]))).toEqual(['done', 'done', 'not_started']);
+  });
+
+  it('reads done once its agent is signed off, whatever another agent of the stage does', () => {
+    const earlier = agent('build-0', ID, { group: 'working', state: 'working' });
+    expect(states(entryOf({ done_stage_session: 'build' }, [plan, earlier, idleBuild]))[1]).toBe('done');
   });
 
   it('reads needs you when the signed-off agent asks something', () => {
@@ -47,7 +67,7 @@ describe('a stage', () => {
     ['waits at a prompt in its terminal', { group: 'needs_you', state: 'waiting_on_trust' }, [], 'needs_you'],
     ['sits idle under its sign-off', { group: 'idle', state: 'idle' }, [own('sign_off')], 'needs_you'],
     ['sits idle at a stop its skill declares', { group: 'idle', state: 'idle' }, [own('skill_stop', { skill_step_id: 'ux' })], 'needs_you'],
-    ['ended its turn partway', { group: 'idle', state: 'idle' }, [], 'stopped'],
+    ['is between turns', { group: 'idle', state: 'idle' }, [], 'idle'],
     ['stopped', { group: 'stopped', state: 'stopped' }, [], 'stopped'],
     ['failed and is filed as ended', { group: 'ended', state: 'failed' }, [], 'stopped'],
     ['failed', { group: 'stopped', state: 'failed' }, [], 'stopped'],
@@ -146,11 +166,33 @@ describe('an agent', () => {
   it('keeps other asks visible beside a sign-off, even once the agent wrote its note', () => {
     const pausing = build({ state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' });
     const paused = build({ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' });
-    for (const kind of ['permission', 'question', 'skill_stop', 'kept_ask'] as const) {
+    for (const kind of ['permission', 'question', 'skill_stop'] as const) {
       const entry = entryOf({}, [plan, paused], [own('sign_off'), own(kind, { ask_id: 'a2' })]);
       expect(agentWork(paused, entry, entry.asks)).toBe('needs_you');
-      if (kind !== 'kept_ask') expect(agentWork(pausing, null, entry.asks)).toBe('needs_you');
+      expect(agentWork(pausing, null, entry.asks)).toBe('needs_you');
     }
+  });
+
+  it('reads Idle with a cut-off request, which no agent waits on, and so do its stage and its work item', () => {
+    const kept = own('kept_ask');
+    const entry = entryOf({}, [plan, idleBuild], [kept]);
+    expect([agentWork(idleBuild, entry, [kept]), stageState(entry, 'build'), entry.standing]).toEqual(['idle', 'idle', 'idle']);
+    expect(entry.cutOff).toEqual([kept]);
+  });
+
+  it('that waits for a reply reads Idle, while its stage and its work item need the user for that reply', () => {
+    const waits = { ...idleBuild, reply_wait: REPLY };
+    const entry = entryOf({}, [plan, waits]);
+    expect(agentWork(waits, entry, [])).toBe('idle');
+    const state = stageState(entry, 'build');
+    expect([state, entry.standing]).toEqual(['needs_you', 'needs_you']);
+    expect(stageWordKey(state, waitsForReply(entry, 'build', state))).toBe('row.waitingForReply');
+    expect(stageRowView(entry, waits, [])).toMatchObject({ mode: 'reply', state: 'needs_you', reply: true });
+    /* A cut-off request beside it hides nothing, and a live ask says more than the reply. */
+    expect(stageRowView(entryOf({}, [plan, waits], [own('kept_ask')]), waits, [])).toMatchObject({ mode: 'reply' });
+    const asked = entryOf({}, [plan, waits], [own('question')]);
+    expect(stageRowView(asked, waits, [])).toMatchObject({ mode: 'asks', reply: false });
+    expect(stageWordKey('needs_you', waitsForReply(asked, 'build', 'needs_you'))).toBe(stageWordKey('needs_you', false));
   });
 
   it.each<[Partial<InboxAgent>]>([
@@ -165,10 +207,10 @@ describe('an agent', () => {
     expect(agentWork(signer, entry, entry.asks)).toBe('needs_you');
   });
 
-  it('reads Done while idle once its stage is, and Stopped before that', () => {
+  it('reads Done while idle once its stage is, and Idle before that', () => {
     expect(agentWork(plan, item(), [])).toBe('done');
     expect(agentWork(idleBuild, item({ done_stage_session: 'build' }), [])).toBe('done');
-    expect(agentWork(idleBuild, item(), [])).toBe('stopped');
+    expect(agentWork(idleBuild, item(), [])).toBe('idle');
   });
 
   it.each<[string, Partial<InboxWorkItem>]>([
@@ -176,10 +218,10 @@ describe('an agent', () => {
     ['once the newest one is signed off', { done_stage_session: 'build-2' }],
     ['once the work item moved past the stage', { flow_step: 'review', agent_step: 'provisional' }],
     ['once the work item is done', { state: 'done' }],
-  ])("reads an earlier attempt Stopped %s, ended or idle", (_when, fields) => {
+  ])("reads an earlier attempt Idle while it is, and Stopped once it ended, %s", (_when, fields) => {
     const newest = agent('build-2', ID, { group: 'ended', state: 'done' });
-    for (const earlier of [idleBuild, build({ group: 'ended', state: 'done' })]) {
-      expect(agentWork(earlier, item(fields, [plan, earlier, newest]), [])).toBe('stopped');
+    for (const [earlier, work] of [[idleBuild, 'idle'], [build({ group: 'ended', state: 'done' }), 'stopped']] as const) {
+      expect(agentWork(earlier, item(fields, [plan, earlier, newest]), [])).toBe(work);
     }
     expect(agentWork(newest, item(fields, [plan, idleBuild, newest]), [])).toBe(Object.keys(fields).length ? 'done' : 'stopped');
   });
@@ -217,7 +259,6 @@ describe('an agent', () => {
   });
 
   it.each<[string, Partial<InboxAgent>, FactoryAsk]>([
-    ['a cut-off request', { group: 'idle', state: 'idle' }, own('kept_ask')],
     ['the unsigned work of an agent that ended', { group: 'ended', state: 'done' }, own('sign_off')],
     ['a question on a page of an agent at rest', { group: 'idle', state: 'idle' }, own('question', { page_id: 'p1' })],
   ])('and its stage both read Needs you for %s', (_what, fields, open) => {
@@ -241,7 +282,7 @@ describe('an agent', () => {
     const part = { label: 'a', behavior: 'b', repository_ids: [], low_hours: 1, high_hours: 2, session_id: 'build-a', branch: null,
       ticket_ref: null, state: 'running', agent_step: null, failure: null } satisfies WorkItemPart;
     const worker = agent('build-a', ID, { part_label: 'a', group: 'idle', state: 'idle' });
-    expect(agentWork(worker, item({ parts: [part] }), [])).toBe('stopped');
+    expect(agentWork(worker, item({ parts: [part] }), [])).toBe('idle');
     expect(agentWork(worker, item({ parts: [{ ...part, state: 'done' }] }), [])).toBe('done');
   });
 
@@ -251,7 +292,7 @@ describe('an agent', () => {
     expect(agentWork(build({ group: 'stopped', state: 'stopped' }), item({ handoff_under_way: true }), [])).toBe('stopped');
     const newest = agent('build-2', ID, { group: 'idle', state: 'idle' });
     const both = item({ handoff_under_way: true }, [plan, idleBuild, newest]);
-    expect([agentWork(idleBuild, both, []), agentWork(newest, both, [])]).toEqual(['stopped', 'working']);
+    expect([agentWork(idleBuild, both, []), agentWork(newest, both, [])]).toEqual(['idle', 'working']);
   });
 
   it('keeps Idle for the coordinator, which runs no stage', () => {

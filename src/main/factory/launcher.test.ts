@@ -19,7 +19,7 @@ import {
   type GoCheckPick, type HostedTraySendAnswer, type NoCodeFlowAgent, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RelaunchRequest,
   type TrayReopenRequest, type WorktreeResource,
 } from '../../shared/factory-contract';
-import { WRITE_UNANSWERED_REASONS, type CodexCheckout, type HostedAgentInfo, type LaunchOptions, type ResumeResult } from '../../shared/factory-launch';
+import { WRITE_UNANSWERED_REASONS, type CodexCheckout, type HostedAgentInfo, type LaunchAnswer, type LaunchOptions, type ResumeResult } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import type { ClaudePermissionMode, CodexPermissionReading } from '../../shared/factory-permission';
 import { CLAUDE_AI_CONNECTOR_RULES, buildAskRules, readGate, writeAskRules } from './ask-rules';
@@ -29,7 +29,7 @@ import { codexTrustArgs } from './codex-args';
 import type { CodexHookTrust } from './codex-hook-trust';
 import { readCodexLaunchConfig, type CodexAskServer, type CodexFolderTrust, type CodexLaunchConfig, type CodexRefFolder, type CodexTabFolder } from './codex-config';
 import { includedByCheckout, readGitBlob } from './git-read';
-import type { FactoryBranch } from './branch';
+import type { BranchCreated, FactoryBranch } from './branch';
 import type { ScreenRead, ScreenSnapshot } from './claude-screen';
 import type { ClaudeHookSeen } from './cowork-hook';
 import { ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS } from './hook-relay';
@@ -39,7 +39,8 @@ import { hostedTelemetryEnvironment, readTelemetryChoice } from './telemetry-cho
 import { hostedClaudeConfigDir, mindshubConfigDir, prepareMindsHubConfig } from '../coding-resume';
 import { anthropicTerminalClient, applyMindsHubEnvironment, MindsHubLaunchError } from '../coding-anthropic';
 import {
-  parseGoCheckAnswer, type EndSessionResult, type GoCheckResult, type LaunchClient, type MarkerRead, type RelaunchResult, type ReopenResult, type SidecarTarget,
+  parseGoCheckAnswer, type EndSessionResult, type GoCheckResult, type LaunchClient, type MarkerRead, type QueuedGoAnswer, type RelaunchResult,
+  type ReopenResult, type SidecarTarget,
 } from './launch-client';
 import {
   createFactoryLauncher,
@@ -51,6 +52,7 @@ import {
   type PtyHost,
   type PtyHostMessage,
   type PtyStartRequest,
+  type QueuedLaunch,
   type RestoreWatchUpdate,
 } from './launcher';
 import { claudeConfigLocations, diskConfigFiles, readClaudePermissionKeys, type ClaudePermissionKeys, type ConfigFiles } from './permission-keys';
@@ -319,7 +321,7 @@ interface HarnessOptions {
   readonly preflight?: LaunchPreflight;
   readonly answer?: GoCheckFields;
   readonly prepared?: PrepareResult;
-  readonly made?: (target: BranchTarget) => BranchCreateAnswer;
+  readonly made?: (target: BranchTarget) => BranchCreated;
   readonly checked?: BranchCheckAnswer;
   readonly keys?: ClaudePermissionKeys;
   readonly host?: () => FakeHost;
@@ -7973,6 +7975,169 @@ describe('ownership of a writing agent’s folder', () => {
     expect(h.hosts[0].written).toEqual(['a', 'b', '\x03', '\x1b']);
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(h.hosts[0].written).toEqual(['a', 'b', '\x03', '\x1b']);
+  });
+});
+
+describe('a queued Start', () => {
+  const project = '00000012-0000-4000-8000-000000000012';
+  const HOLDER = '3b2f6a9e-1c44-4d5e-9e8a-000000000009';
+  const worktree: WorktreeTarget = { workItemId: project, flowAgent: 'review', expectedHolder: HOLDER };
+  const review: LaunchOptions = { expectedOpenedSeq: 7, worktree };
+  const click: LaunchAnswer = { decision: 'start', opened_seq: 7, queued_at: '2026-12-30T15:04:05Z',
+    pick: { model: null, effort: null, ultracode: false }, memory_level: null };
+  const buildBranch: BranchTarget = { workItemId: project, flowAgent: 'build', name: 'jdoe/fix' };
+  const build: LaunchOptions = {
+    expectedOpenedSeq: 7, worktree: { ...worktree, flowAgent: 'build' }, branch: buildBranch, branchApproval: click,
+  };
+
+  /* An idle Build holds the folder. `order` also names the holder's reads and
+     the answer. */
+  function queued(options: HarnessOptions & { answered?: QueuedGoAnswer; busy?: boolean } = {}) {
+    const { answered = { kind: 'recorded' }, busy = false, ...rest } = options;
+    const h = harness({ answer: { flow_agent: 'review' }, ...rest });
+    h.client.previewWorktree.mockImplementation(async () => {
+      h.order.push('preview');
+      return okCall({ ...holderState(HOLDER, { busy }), ports: {}, uncommitted: [] });
+    });
+    h.client.engineOpening.mockResolvedValue({ flowAgent: 'review', sessionId: null });
+    const abort = new AbortController();
+    const answer = vi.fn(async () => { h.order.push('answer'); return answered; });
+    const launch: QueuedLaunch = { signal: abort.signal, answer, go: 'before' };
+    return { h, launcher: createFactoryLauncher(h.deps), abort, answer, launch };
+  }
+
+  it('reads the holder, records the go and only then asks the go check', async () => {
+    const { h, launcher, answer, launch } = queued();
+    expect(await launcher.launchQueued('ask_1', review, launch)).toMatchObject({ ok: true });
+    expect(h.order.slice(0, 3)).toEqual(['preview', 'answer', 'goCheck']);
+    expect(answer).toHaveBeenCalledOnce();
+    expect(launch.go).toBe('recorded');
+    expect(h.hosts).toHaveLength(1);
+  });
+
+  it.each(['engineWorkItemId', 'antonWorkItemId'] as const)('reads the holder and records the go before the service of %s prepares a folder', async (item) => {
+    const { h, launcher, launch } = queued();
+    expect(await launcher.launchQueued('ask_1', { ...review, [item]: project }, launch)).toMatchObject({ ok: true });
+    expect(h.order).toEqual(['preview', 'answer', 'preview', 'prepareWorktrees', 'goCheck']);
+  });
+
+  it('gives the branch route the click with its queue as the approval, after the holder read, and answers the ask nowhere else', async () => {
+    const { h, launcher, answer, launch, abort } = queued({ answer: { flow_agent: 'build' } });
+    expect(await launcher.launchQueued('ask_1', build, launch)).toMatchObject({ ok: true });
+    expect(h.order.slice(0, 3)).toEqual(['preview', 'makeBranch', 'goCheck']);
+    expect(h.deps.branch.create).toHaveBeenCalledExactlyOnceWith(buildBranch, 'ask_1', expect.any(Function), click, abort.signal);
+    expect(answer).not.toHaveBeenCalled();
+    expect(launch.go).toBe('recorded');
+  });
+
+  it.each([['a reader of the answer route', review], ['a service', { ...review, engineWorkItemId: project }], ['a branch agent', build]] as const)(
+    'spends no go for %s whose folder is busy again', async (_name, options) => {
+      const { h, launcher, launch } = queued({ busy: true });
+      expect(await launcher.launchQueued('ask_1', options, launch)).toEqual({ ok: false, refusal: { code: 'worktree_busy' } });
+      expect(launch.go).toBe('before');
+      expect(h.order).toEqual(['preview']);
+    });
+
+  it('reads the branch route’s queue_waits as a busy folder, and keeps no branch refusal for the card', async () => {
+    const { h, launcher, launch } = queued({ made: () => ({ ok: false, refusal: { error: 'queue_waits' } }) });
+    expect(await launcher.launchQueued('ask_1', build, launch)).toEqual({ ok: false, refusal: { code: 'worktree_busy' } });
+    expect(launch.go).toBe('before');
+    expect(await launcher.heldSetup('ask_1')).toBeNull();
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+  });
+
+  it('ends with the answer route’s refusal, with no go recorded', async () => {
+    const refusal = { code: 'go_refused', go: 'go_changed' } as const;
+    const { h, launcher, launch } = queued({ answered: { kind: 'refused', refusal } });
+    expect(await launcher.launchQueued('ask_1', review, launch)).toEqual({ ok: false, refusal });
+    expect(launch.go).toBe('before');
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+  });
+
+  it('records no go once it was canceled during its checks', async () => {
+    let checked!: (preflight: LaunchPreflight) => void;
+    const { h, launcher, launch, abort, answer } = queued({ overrides: { preflight: () => new Promise((resolve) => { checked = resolve; }) } });
+    const result = launcher.launchQueued('ask_1', review, launch);
+    await vi.waitFor(() => expect(checked).toBeTypeOf('function'));
+    abort.abort();
+    checked(READY);
+    expect(await result).toEqual({ ok: false, refusal: { code: 'go_unanswered' } });
+    expect(launch.go).toBe('before');
+    expect(answer).not.toHaveBeenCalled();
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+  });
+
+  it('records no go for a service that was canceled before it, and launches none canceled while its go was out', async () => {
+    const service: LaunchOptions = { expectedOpenedSeq: 7, engineWorkItemId: project };
+    const before = queued();
+    before.abort.abort();
+    expect(await before.launcher.launchQueued('ask_1', service, before.launch)).toEqual({ ok: false, refusal: { code: 'go_unanswered' } });
+    expect(before.launch.go).toBe('before');
+    expect(before.answer).not.toHaveBeenCalled();
+    const during = queued();
+    during.answer.mockImplementation(async () => {
+      during.abort.abort();
+      return { kind: 'recorded' };
+    });
+    expect(await during.launcher.launchQueued('ask_1', service, during.launch)).toEqual({ ok: false, refusal: { code: 'go_unanswered' } });
+    expect(during.h.deps.prepareWorktrees).not.toHaveBeenCalled();
+    expect(during.h.client.engineOpening).not.toHaveBeenCalled();
+  });
+
+  it('stops waiting for a slow branch fetch once it was canceled, and asks no go check', async () => {
+    const { h, launcher, launch, abort } = queued();
+    vi.mocked(h.deps.branch.create).mockImplementation((_target, _askId, _maySend, _approval, signal) => new Promise((resolve) => {
+      signal?.addEventListener('abort', () => resolve({ ok: false, refusal: { error: 'unavailable' } }));
+    }));
+    const result = launcher.launchQueued('ask_1', build, launch);
+    await vi.waitFor(() => expect(h.deps.branch.create).toHaveBeenCalledOnce());
+    expect(launch.go).toBe('sent');
+    abort.abort();
+    expect(await result).toEqual({ ok: false, refusal: { code: 'go_unanswered' } });
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+  });
+
+  it('learns from the go check whether a go whose answer was lost is recorded', async () => {
+    const recorded = queued({ answered: { kind: 'unknown' } });
+    expect(await recorded.launcher.launchQueued('ask_1', review, recorded.launch)).toMatchObject({ ok: true });
+    expect(recorded.launch.go).toBe('recorded');
+    const missing = queued({ answered: { kind: 'unknown' }, go: () => ({ ok: false, no: { kind: 'refused', code: 'go_not_found' } }) as GoCheckResult });
+    expect(await missing.launcher.launchQueued('ask_1', review, missing.launch)).toEqual({ ok: false, refusal: { code: 'go_unanswered' } });
+    expect(missing.launch.go).toBe('before');
+  });
+
+  it('keeps the go of a launch that failed after it', async () => {
+    const { launcher, launch } = queued({ go: () => ({ ok: false, no: { kind: 'refused', code: 'folder_busy' } }) as GoCheckResult });
+    expect(await launcher.launchQueued('ask_1', review, launch)).toEqual({ ok: false, refusal: { code: 'go_refused', go: 'folder_busy' } });
+    expect(launch.go).toBe('recorded');
+  });
+
+  it('is one of the running starts while it runs, and the ask’s own Start waits for it', async () => {
+    let checked!: (preflight: LaunchPreflight) => void;
+    const { launcher, launch } = queued({ overrides: { preflight: () => new Promise((resolve) => { checked = resolve; }) } });
+    const result = launcher.launchQueued('ask_1', review, launch);
+    expect(launcher.runningStarts()).toEqual(['ask_1']);
+    expect(await launcher.launch('ask_1', undefined, review)).toEqual({ ok: false, refusal: { code: 'launch_running' } });
+    await vi.waitFor(() => expect(checked).toBeTypeOf('function'));
+    checked(READY);
+    expect(await result).toMatchObject({ ok: true });
+    expect(launcher.runningStarts()).toEqual([]);
+  });
+
+  /* The user's own Start, which ends the task the holder left running. */
+  it('sends take_background on the preview and the prepare of a Start that takes it, and on no other', async () => {
+    const taking = queued();
+    expect(await taking.launcher.launch('ask_1', undefined, { ...review, worktree: { ...worktree, takeBackground: true } })).toMatchObject({ ok: true });
+    for (const [opening] of taking.h.client.previewWorktree.mock.calls) expect(opening).toMatchObject({ take_background: true });
+    expect(taking.h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({
+      opening: { ask_id: 'ask_1', opened_seq: 7, expected_holder_session_id: HOLDER, take_background: true },
+    }));
+    const plain = queued();
+    await plain.launcher.launch('ask_1', undefined, review);
+    expect(plain.h.client.previewWorktree.mock.calls[0][0]).not.toHaveProperty('take_background');
+    expect(plain.h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({
+      opening: { ask_id: 'ask_1', opened_seq: 7, expected_holder_session_id: HOLDER },
+    }));
   });
 });
 

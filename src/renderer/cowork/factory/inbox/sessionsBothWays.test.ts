@@ -115,8 +115,15 @@ function keepsInProgress(standing: Shown['standing'], state: SessionState): bool
   return standing === 'idle' && (state === 'works' || state === 'asks');
 }
 
+/* The one word that changed since the base commit: the stage of an agent between turns reads Idle, where the base read
+   Stopped. */
+function idleStage(base: Shown, cell: Cell): Shown {
+  return cell.build === IDLE ? JSON.parse(JSON.stringify(base).replaceAll('"stopped"', '"idle"')) : base;
+}
+
 it.skipIf(capture).each(CELLS)('changes nothing but its place in the side bar on a work item whose Build $id', cell => {
-  const base = (JSON.parse(readFileSync(join(FIXTURES, `sessions-both-ways-${BASE}.json`), 'utf8')) as Record<string, Shown>)[cell.id];
+  const column = JSON.parse(readFileSync(join(FIXTURES, `sessions-both-ways-${BASE}.json`), 'utf8')) as Record<string, Shown>;
+  const base = idleStage(column[cell.id], cell);
   expect(plain(shown(cell))).toEqual(base);
   for (const state of Object.keys(SESSIONS) as SessionState[]) {
     const beside = [session('build', [1], SESSIONS[state]), session('s1', [1, 2], SESSIONS[state])];

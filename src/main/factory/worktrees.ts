@@ -165,6 +165,9 @@ export interface PrepareOpening {
   readonly opened_seq: number;
   readonly expected_holder_session_id: string | null;
   readonly part_label?: string;
+  /* The user's Start takes the folder from a holder whose turn ended and left
+     a task running (WorktreeOpening in factory-worktree.ts). */
+  readonly take_background?: true;
 }
 
 export interface PrepareRequest {

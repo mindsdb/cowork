@@ -10,11 +10,13 @@ import { declaredLabel, shownStep } from '../agentSteps';
 import { flowFor } from '../flow';
 import { startWaits, type HandoffStart } from '../start/handoffStart';
 import type { InboxEntry, InboxWorkItem } from './inboxModel';
-import { stageState, stepAnswered, type StageState } from './stageState';
+import { stageState, stepAnswered, waitsForReply, type StageState } from './stageState';
 
 export interface ProgressSegment {
   agent: FlowAgent;
   state: StageState;
+  /* Set while the stage needs the user for a reply alone (waitsForReply). */
+  reply?: true;
 }
 
 /* Build's parts: done counts parts done or merged, total counts every part,
@@ -47,7 +49,10 @@ function segmentsOf(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>): Progre
   const { item } = entry;
   if (item.item_type !== 'work_item' || item.state === 'draft' || !item.flow_step) return [];
   const flow = flowFor(item.work_kind);
-  return flow.includes(item.flow_step) ? flow.map(agent => ({ agent, state: stageState(entry, agent) })) : [];
+  return flow.includes(item.flow_step) ? flow.map(agent => {
+    const state = stageState(entry, agent);
+    return { agent, state, ...(waitsForReply(entry, agent, state) && { reply: true as const }) };
+  }) : [];
 }
 
 function partsOf(item: InboxWorkItem): PartsCount | null {

@@ -815,6 +815,19 @@
         "linear_write": "Linear 요청"
       }
     },
+    "reply": {
+      "kind": "답장",
+      "waiting": "{agent}: 답장을 기다리는 중",
+      "wentOn": "{agent}에서 작업을 계속 진행하여 답장을 보내지 않았습니다.",
+      "label": "{agent}에 보낼 답장",
+      "placeholder": "{agent}에 답장하기",
+      "send": "보내기",
+      "openChat": "채팅 열기",
+      "cut": "질문의 끝부분만 표시됩니다.",
+      "readWhole": "채팅에서 답변 전체 읽기"
+    },
+    "replaced": "이 요청은 다른 요청으로 바뀌었습니다. 아래 요청에 답변하세요.",
+    "closedFirst": "이 요청은 답변이 도착하기 전에 닫혔습니다.",
     "permission": {
       "lasting": "지금부터 허용",
       "scope": {
@@ -1377,7 +1390,7 @@
     "keptPlans": "{count, plural, other {계획 #개}}",
     "keptQuestions": "{count, plural, other {질문 #개}}",
     "keptRequests": "{count, plural, other {초안 PR 또는 Linear 요청 #개}}",
-    "kept": "{items}{count, plural, other {에 응답이 필요합니다. 받은 편지함에 그대로 남습니다.}}"
+    "kept": "{items}{count, plural, other {에 응답이 필요합니다. 에이전트 페이지에서 기다립니다.}}"
   },
   "launch": {
     "before": "{agent} 시작 전",
@@ -2036,6 +2049,19 @@
       "checkedOut": "{repo}에 PR의 브랜치가 체크아웃되어 있습니다. 먼저 다른 브랜치로 전환하세요.",
       "diverged": "{repo}의 내 브랜치에 PR에 없는 커밋이 있습니다. 먼저 푸시하거나 삭제하세요."
     }
+  },
+  "queuedStart": {
+    "group": "다음 에이전트 시작",
+    "offer": "‘{holder}’이(가) 아직 이 폴더에서 작업 중입니다. ‘{holder}’이(가) 유휴 상태가 되면 ‘{agent}’이(가) 시작됩니다.",
+    "waits": "‘{holder}’이(가) 유휴 상태가 되면 시작",
+    "background": "‘{holder}’이(가) 실행 중인 작업을 남겼습니다",
+    "taskRuns": "{task}이(가) 이 폴더에서 아직 실행 중입니다.",
+    "aTaskRuns": "이 폴더에서 아직 실행 중인 작업이 있습니다.",
+    "cut": "‘{holder}’의 마지막 턴이 중간에 끊겼습니다",
+    "cutNext": "‘{agent}’이(가) 자동으로 시작되지 않았습니다. 폴더를 확인한 다음 시작을 클릭하세요.",
+    "otherAgent": "지금은 ‘{holder}’이(가) 이 폴더를 사용합니다",
+    "otherAgentNext": "‘{agent}’이(가) 자동으로 시작되지 않았습니다. ‘{holder}’ 다음에 시작하려면 시작을 클릭하세요.",
+    "cancelFailed": "이 시작을 취소하지 못했습니다. 다시 시도하세요."
   },
   "records": {
     "title": "기록",

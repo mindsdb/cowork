@@ -5,9 +5,12 @@ import { createRoot } from 'react-dom/client';
 import '../cowork/styles/globals.css';
 import '../styles.css';
 import '../cowork/styles/tailwind.css';
-import { draftPrAsk, ask as openAsk } from '../cowork/factory/inbox/inboxFixtures';
+import { agent, draftPrAsk, ask as openAsk, queuedStart, snapshot } from '../cowork/factory/inbox/inboxFixtures';
+import { InboxSnapshotProvider } from '../cowork/factory/inbox/inboxSnapshot';
 import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
 import type { AskAgentRow } from '../cowork/factory/asks/askHeading';
+import { recordReplacedAsk } from '../cowork/factory/asks/replacedAsks';
+import { writeReply } from '../cowork/factory/asks/replies';
 import type { FactoryAsk } from '../cowork/factory/asks/types';
 import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { WorkItemStartAsks } from '../cowork/factory/start/WorkItemStartAsks';
@@ -15,6 +18,7 @@ import { changeLocale, type AppLocale } from '../lib/i18n';
 import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
 import { shortWorkItemId } from '../../shared/factory-worktree';
 import type { WorkItemMode } from '../../shared/factory-contract';
+import { QUEUED_START_MARKER, type QueuedStart } from '../../shared/factory-queued-start';
 import { AUTH, skillLayerRoute } from './skill-layers-scenario';
 import type { WorkItemSuggestion } from '../../shared/factory-contract';
 
@@ -73,7 +77,16 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    of an extra folder that stopped the redo (D-NextMore-SentBack-eng5651).
    ?case=auto-held draws the hand-off on an Auto work item, a small fix whose
    harness used the user's own sign-in when it opened, so Auto waits to start
-   Build and the row says why, with Harness settings (D-NextMore-HandOff-owed). */
+   Build and the row says why, with Harness settings (D-NextMore-HandOff-owed).
+   ?case=queue draws Build's hand-off to Review while an agent still works in
+   the folder, as the WI-Queue boards draw it, a list for each row: the Start
+   that would queue, then one that waits, one that Build's cut turn stopped
+   and one that Build's own task stopped.
+   ?case=reply draws the rows of the agents that wait for a reply, as the
+   WI-ReplyRow board does, in the 456px a 500px page leaves them: Build in
+   Claude Code, Plan on Codex · MindsHub with the end of a long question,
+   and Review, which went on before the text in its box was sent. Under them
+   is the note over an ask that took another's place (R7-Ask-Replaced). */
 
 const params = new URLSearchParams(window.location.search);
 const layers = params.has('layers');
@@ -140,6 +153,10 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
         skills: [{ name: 'start-work', layer: 'built_in', source_name: 'Built-in', version: '1', replaced: [], requires: [] }] });
     }
   }
+  /* A sidecar that keeps a queued Start, so the first row's Start stays on. */
+  if (params.get('case') === 'queue' && url.includes('/factory/version')) {
+    return Response.json({ factory_api_version: '0123456789ab', factory_api_markers: [QUEUED_START_MARKER] });
+  }
   const scenario = layers ? skillLayerRoute(new URL(url, window.location.href)) : undefined;
   if (scenario !== undefined) return Response.json(scenario);
   return originalFetch(input, init);
@@ -160,7 +177,8 @@ const PREPARED_META = { modelEfforts: { ...MODEL_META.modelEfforts, 'claude-sonn
 const CODEX_CASES = { 'codex-tab': 'codex_tab', 'codex-engine': 'codex_engine' } as const;
 const codexCase = params.get('case');
 const codexHarness = codexCase === 'codex-tab' || codexCase === 'codex-engine' ? CODEX_CASES[codexCase] : null;
-const review = params.get('case') === 'review';
+const queue = params.get('case') === 'queue';
+const review = params.get('case') === 'review' || queue;
 const launch = params.get('case') === 'launch';
 const workItemId = review || launch ? SYNC_JOB_ID : LOGIN_TEST_ID;
 /* Build's line opens with the words cowork-server's handoffs._start_line_head
@@ -214,6 +232,39 @@ const sentBackAsk: FactoryAsk = {
 
 /* Build's hand-off on the Auto small fix, held for its own sign-in. */
 const heldAsk: FactoryAsk = { ...ask, auto_start_hold: 'kind_own_login', proposal: { ...ask.proposal!, work_kind: 'small_fix' } };
+
+/* Build's hand-off to Review in each state of its queue. The bridge reads the
+   folder of `queue-offer` as busy. */
+const BUILD_SESSION = 'build-3f9a1c2e';
+const queuedAsk = (id: string, fields: Partial<QueuedStart> | null): FactoryAsk => ({ ...ask, ask_id: id,
+  queued_start: fields && queuedStart({ holder: { session_id: BUILD_SESSION, flow_agent: 'build', name: 'build-12' }, ...fields }) });
+const QUEUE_ASKS: FactoryAsk[] = [
+  queuedAsk('queue-offer', null),
+  queuedAsk('queue-waits', {}),
+  queuedAsk('queue-cut', { waits_on: 'cut', needs_you: true }),
+  queuedAsk('queue-task', { waits_on: 'background', task: 'pnpm dev', needs_you: true }),
+];
+const QUEUE_SNAPSHOT = snapshot({ sessions: [agent(BUILD_SESSION, SYNC_JOB_ID, { name: 'build-12' })] });
+
+/* The agents that wait for a reply, and an ask that took the place of one the user answered. */
+const replyWait = (question: string, cut = false) => ({ question, cut, turn_index: 3, since: new Date(Date.now() - 34 * 60_000).toISOString() });
+const REPLY_AGENTS = [
+  agent(BUILD_SESSION, SYNC_JOB_ID, { name: 'build-12', flow_agent: 'build', group: 'idle', state: 'idle',
+    reply_wait: replyWait('Do you want me to fix it here too? If not, I’ll leave it for its own work item.') }),
+  agent('start-work-3f9a1c2e', SYNC_JOB_ID, { name: 'plan-12', flow_agent: 'start_work', harness: 'codex_engine', group: 'idle', state: 'idle',
+    reply_wait: replyWait('…and the second option keeps one queue for every project, which is simpler to run. Which of the two should the plan take?', true) }),
+  agent('review-3f9a1c2e', SYNC_JOB_ID, { name: 'review-12', flow_agent: 'review' }),
+];
+const REPLY_SNAPSHOT = snapshot({ sessions: REPLY_AGENTS });
+const replacedAsk = (id: string, command: string, order: number) => openAsk(id, {
+  kind: 'permission', opened_seq: order, agent_name: 'Build', project_id: 'p-1', work_item_id: SYNC_JOB_ID, session_id: BUILD_SESSION, summary: 'Bash',
+  opened_at: new Date(Date.now() - 60_000).toISOString(),
+  grant: { type: 'command', command, paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] },
+});
+if (params.get('case') === 'reply') {
+  writeReply('review-3f9a1c2e', replyWait('Should the findings go in one page, or one page for each repository?'), 'One page, please.');
+  recordReplacedAsk({ ask: replacedAsk('replaced', 'pnpm test', 30), closed: true });
+}
 
 const rowsCase = params.get('case');
 /* Plan's first start, open with no go, as Create leaves it, and the work
@@ -323,6 +374,25 @@ function AutoRows() {
   </div>;
 }
 
+function QueueRows() {
+  return <InboxSnapshotProvider value={QUEUE_SNAPSHOT}>
+    <div style={{ width: 680, display: 'grid', gap: 16 }} data-shot="queue-rows">
+      {QUEUE_ASKS.map(asked => <FactoryAskCards key={asked.ask_id} layout="rows" asks={[asked]} onAnswer={async () => {}} onOpenTerminal={() => {}}
+        models={MODELS} modelMeta={MODEL_META} />)}
+    </div>
+  </InboxSnapshotProvider>;
+}
+
+function ReplyRows() {
+  return <InboxSnapshotProvider value={REPLY_SNAPSHOT}>
+    <div style={{ width: 456, display: 'grid', gap: 16 }} data-shot="reply-rows">
+      <WorkItemStartAsks asks={[]} replyAgents={REPLY_AGENTS} workItemId={SYNC_JOB_ID} storeKey="fixture" projectId="p-1" answer={async () => {}}
+        models={MODELS} modelMeta={MODEL_META} live />
+      <FactoryAskCards asks={[replacedAsk('replacement', 'pnpm test --filter sync', 31)]} stood={() => true} onAnswer={async () => {}} onOpenTerminal={() => {}} />
+    </div>
+  </InboxSnapshotProvider>;
+}
+
 /* The card's top in the round-5761 boards' frame: the page head, its rule,
    and the right column's 18px. */
 const BOARD_CARD_TOP = Number(params.get('top')) || 74;
@@ -351,6 +421,8 @@ function Fixture() {
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
     {rowsCase === 'auto' ? <AutoCards /> :
     rowsCase === 'auto-rows' ? <AutoRows /> :
+    queue ? <QueueRows /> :
+    rowsCase === 'reply' ? <ReplyRows /> :
     rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
     rowsCase === 'card' ? <FactoryAskCards asks={[ask]} onAnswer={async () => {}} onOpenTerminal={() => {}} models={MODELS} modelMeta={MODEL_META} /> :
     codexHarness ? <WorkItemStartAsks asks={[codexAsk]} workItemId={workItemId} storeKey="fixture" projectId={projectId}

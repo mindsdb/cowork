@@ -175,6 +175,8 @@
     "dueToday": "Heute",
     "waitingInTerminal": "wartet seit {time} im Terminal",
     "inTerminal": "Wartet im Terminal",
+    "waitingForReply": "Wartet auf Ihre Antwort",
+    "reply": "Antworten",
     "pr": "PR #{number}",
     "prs": "{count} PRs",
     "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}",
@@ -327,6 +329,7 @@
   "workStates": {
     "needs_you": "Braucht Sie",
     "working": "Arbeitet",
+    "finishing": "Schließt ab",
     "stopped": "Gestoppt",
     "done": "Erledigt",
     "idle": "Inaktiv",
@@ -356,6 +359,8 @@
       "done": "{agent} erledigt",
       "needs_you": "{agent} braucht Sie",
       "working": "{agent} arbeitet",
+      "finishing": "{agent} schließt ab",
+      "idle": "{agent} inaktiv",
       "stopped": "{agent} gestoppt",
       "sent_back": "{agent} zurückgeschickt",
       "not_started": "{agent} als Nächstes"
@@ -874,6 +879,7 @@
     "openSignOff": "{step} braucht Sie. Zur Freigabe.",
     "openSignOffDetails": "{step} braucht Sie. Details der Freigabe öffnen.",
     "cutOff": "{count, plural, one {# Anfrage wurde unterbrochen} other {# Anfragen wurden unterbrochen}}",
+    "cutOffRequests": "{count, plural, one {# unterbrochene Anfrage} other {# unterbrochene Anfragen}}",
     "newestFirst": "neueste zuerst"
   },
   "session": {

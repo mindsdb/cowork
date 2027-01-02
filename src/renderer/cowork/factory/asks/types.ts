@@ -9,6 +9,7 @@ import {
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
+import type { QueuedStart } from '../../../../shared/factory-queued-start';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { PAGE_ACTOR_KINDS, type WrittenVersion } from '../library/pages';
@@ -420,6 +421,10 @@ export interface FactoryAsk {
      * can't read them. The picks pill tags what the pick still holds. */
     suggested?: SuggestedPick | null;
   } | null;
+  /** The person's Start that waits on this next-agent ask until its folder is
+   * free, with what it waits on. Null when none waits, and missing from a
+   * sidecar that queues no Start. */
+  queued_start?: QueuedStart | null;
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */
   go_pick?: AnsweredPick | null;
@@ -1124,7 +1129,7 @@ export function isEndedCard(ask: FactoryAsk): boolean {
  * (agentPageAsks). */
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || ask.kind === 'sign_off' || ask.kind === 'skill_stop' || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
-    || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask) || isRepositoryAddAsk(ask) || ask.kind === 'kept_ask';
+    || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask) || isRepositoryAddAsk(ask);
 }
 
 export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {

@@ -760,6 +760,19 @@
         "linear_write": "solicitud de Linear"
       }
     },
+    "reply": {
+      "kind": "Respuesta",
+      "waiting": "{agent} espera tu respuesta",
+      "wentOn": "{agent} siguió adelante, así que tu respuesta no se envió.",
+      "label": "Tu respuesta a {agent}",
+      "placeholder": "Responde a {agent}",
+      "send": "Enviar",
+      "openChat": "Abrir Chat",
+      "cut": "Solo se muestra el final de la pregunta.",
+      "readWhole": "Leer la respuesta completa en el Chat"
+    },
+    "replaced": "Esta solicitud se reemplazó. Responde la de abajo.",
+    "closedFirst": "Esta solicitud se cerró antes de que llegara tu respuesta.",
     "permission": {
       "lasting": "Permitir desde ahora",
       "scope": {
@@ -1322,7 +1335,7 @@
     "keptPlans": "{count, plural, one {un plan} other {# planes}}",
     "keptQuestions": "{count, plural, one {una pregunta} other {# preguntas}}",
     "keptRequests": "{count, plural, one {una solicitud de PR en borrador o de Linear} other {# solicitudes de PR en borrador o de Linear}}",
-    "kept": "{items} {count, plural, one {te necesita. Seguirá en tu Bandeja de entrada.} other {te necesitan. Seguirán en tu Bandeja de entrada.}}"
+    "kept": "{items} {count, plural, one {te necesita. Esperará en la página de su agente.} other {te necesitan. Esperarán en las páginas de sus agentes.}}"
   },
   "launch": {
     "before": "Antes de que {agent} empiece",
@@ -1981,6 +1994,19 @@
       "checkedOut": "{repo} tiene activa la rama del PR. Primero cámbialo a otra rama.",
       "diverged": "Tu rama en {repo} tiene commits que el PR no tiene. Haz push de ellos o elimínalos primero."
     }
+  },
+  "queuedStart": {
+    "group": "El inicio del siguiente agente",
+    "offer": "{holder} sigue trabajando en esta carpeta. {agent} se inicia cuando {holder} esté inactivo.",
+    "waits": "Se inicia cuando {holder} esté inactivo",
+    "background": "{holder} dejó una tarea en ejecución",
+    "taskRuns": "{task} sigue en ejecución en esta carpeta.",
+    "aTaskRuns": "Una tarea sigue en ejecución en esta carpeta.",
+    "cut": "El último turno de {holder} se interrumpió",
+    "cutNext": "{agent} no se inició por sí solo. Revisa la carpeta y haz clic en Iniciar.",
+    "otherAgent": "{holder} tiene ahora esta carpeta",
+    "otherAgentNext": "{agent} no se inició por sí solo. Haz clic en Iniciar para iniciarlo después de {holder}.",
+    "cancelFailed": "Cowork no pudo cancelar este inicio. Inténtalo de nuevo."
   },
   "records": {
     "title": "Registros",

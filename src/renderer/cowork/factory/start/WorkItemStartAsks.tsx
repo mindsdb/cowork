@@ -8,7 +8,9 @@ import type { FactoryNotificationTarget } from '../../../../shared/factory-notif
 import { oneLineText } from '../../../../shared/factory-one-line';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCards, type ExtraAskRow, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
+import { HeldReplies, useReplyRows } from '../asks/ReplyRow';
 import { answeredOnStage, StageStartContext } from '../asks/stageStart';
 import { agentProposal, isWorkItemCard, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
@@ -62,14 +64,20 @@ interface WorkItemStartProps extends StartCatalog {
      it takes its session and again once its agent spawns, so the page reads
      a saved go again then (readKey below). */
   agents?: readonly Pick<InboxAgent, 'session_id' | 'state'>[];
+  /* The same agents' rows, whose waits for a reply each take a row here (ReplyRow). */
+  replyAgents?: readonly InboxAgent[];
 }
+
+const NO_REPLY_AGENTS: readonly InboxAgent[] = [];
 
 export function WorkItemStartAsks(props: WorkItemStartProps) {
   return <WorkItemStartPanel key={JSON.stringify([props.storeKey, props.workItemId])} {...props} />;
 }
 
-function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeRequests = [], agentRow, onOpenPage, workItemId, workItemTitle, workItemMode, repositories, projectId, notification, onStarted, models, modelMeta, workItem, todoSource, live = true, agents = [] }: WorkItemStartProps) {
+function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeRequests = [], agentRow, onOpenPage, workItemId, workItemTitle, workItemMode, repositories, projectId, notification, onStarted, models, modelMeta, workItem, todoSource, live = true, agents = [], replyAgents = NO_REPLY_AGENTS }: WorkItemStartProps) {
   const { t } = useTranslation('factory');
+  const { t: inbox } = useTranslation('factoryInbox');
+  const replyRows = useReplyRows(replyAgents, agent => agentName?.(agent.session_id, agent.project_id) ?? agentTitle(inbox, agent), live);
   const [revision, setRevision] = useState(0);
   const notifiedAsk = notification?.askId ? asks.find(ask => ask.state === 'open' && matchesNotificationOpening(ask, notification)
     && (projectId === undefined || ask.project_id === projectId)
@@ -154,13 +162,15 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
     models={models} modelMeta={modelMeta} onErrorChange={savedErrorChange} frame={frame} />) : [];
   /* The page's rows: a failed read of the saved Start, and a saved Start
      that failed, come first, as errors; a saved Start that waits after
-     navigation comes after the asks. */
+     navigation comes after the asks, and so does an agent's wait for a
+     reply. */
   const extraRows: ExtraAskRow[] = [
     ...(read?.failed || later?.failed ? [{ error: true, row: <AskRow key="read-failed" tone="error" icon={<AskRowIcon tone="error" />}
       kind={t('asks.rows.error')} text={t('startBox.answerFailed')}>
       <Button size="sm" onClick={refresh}>{t('startBox.retry')}</Button>
     </AskRow> }] : []),
     ...(frame ? [] : saved.map((row, index) => ({ error: savedErrors.has(missing[index].record.opened_seq), row }))),
+    ...replyRows,
   ];
   /* The first agent's own first start, open with no go, shows as its own
      card, not a row. An edit of the work item closes its ask and opens it
@@ -186,7 +196,9 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
       onAnswer={answerAndRefresh} agentName={agentName} agentRow={agentRow}
       workItemTitle={() => workItemTitle} workItemMode={() => workItemMode} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
       onOpenPage={onOpenPage} onOutcome={outcome} recoveries={recoveries} models={models} modelMeta={modelMeta}
-      extraRows={extraRows} stopHereFailures={{ work_item_id: workItemId }} />
+      extraRows={extraRows} stopHereFailures={{ work_item_id: workItemId }}
+      stood={ask => ask.work_item_id === workItemId || (ask.work_item_id === null && agents.some(agent => agent.session_id === ask.session_id))} />
+    <HeldReplies agents={replyAgents} />
     {frame && saved}
   </>;
 }

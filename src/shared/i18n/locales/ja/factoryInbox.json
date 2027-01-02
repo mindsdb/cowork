@@ -175,6 +175,8 @@
     "dueToday": "今日",
     "waitingInTerminal": "ターミナルで{time}待機中",
     "inTerminal": "ターミナルで待機中",
+    "waitingForReply": "あなたの返信待ち",
+    "reply": "返信",
     "pr": "PR #{number}",
     "prs": "PR {count} 件",
     "prsLabel": "{count, plural, other {PR {numbers}}}",
@@ -327,6 +329,7 @@
   "workStates": {
     "needs_you": "対応が必要",
     "working": "作業中",
+    "finishing": "仕上げ中",
     "stopped": "停止済み",
     "done": "完了",
     "idle": "アイドル",
@@ -356,6 +359,8 @@
       "done": "{agent}: 完了",
       "needs_you": "{agent}: 対応が必要",
       "working": "{agent}: 作業中",
+      "finishing": "{agent}: 仕上げ中",
+      "idle": "{agent}: アイドル",
       "stopped": "{agent}: 停止済み",
       "sent_back": "{agent}: 差し戻し",
       "not_started": "{agent}: 次"
@@ -874,6 +879,7 @@
     "openSignOff": "{step} で対応が必要です。承認へ移動します。",
     "openSignOffDetails": "{step} で対応が必要です。承認の詳細を開きます。",
     "cutOff": "{count, plural, other {# 件のリクエストが中断されました}}",
+    "cutOffRequests": "{count, plural, other {中断されたリクエスト # 件}}",
     "newestFirst": "新しい順"
   },
   "session": {

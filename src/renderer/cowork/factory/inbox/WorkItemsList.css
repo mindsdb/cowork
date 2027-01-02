@@ -153,7 +153,7 @@
   grid-row: 1 / 3;
   margin-inline-start: 12px;
 }
-.factory-request-row :is(.factory-ask-refused, .factory-ask-row__untyped) { grid-column: kind / -1; grid-row: 3; }
+.factory-request-row :is(.factory-ask-refused, .factory-ask-row__untyped, .factory-ask-replaced) { grid-column: kind / -1; grid-row: 3; }
 /* Why it asks, after what it asks: a Replace's reason, a Restart's stop and
    its note's byline. */
 .factory-request-row__why { color: var(--ink-3); }
@@ -186,6 +186,17 @@
   .factory-request-row .factory-ask-row:has(> .factory-ask-row__supplement) > .factory-ask-row__controls { order: 1; }
   .factory-request-row__time { display: none; }
 }
+/* One short button, such as a question's Answer, fits beside both lines in
+   most of those panes too, so its row keeps the wide pane's grid there. A
+   long kind wraps, so that what it asks keeps its room. */
+@container factory-request-row (min-width: 400px) and (max-width: 760px) {
+  .factory-request-row .factory-ask-row[data-one-button] { grid-column: kind / time; grid-row: 1 / 3; display: grid; gap: 0; }
+  .factory-request-row .factory-ask-row[data-one-button] > .factory-ask-row__kind { margin-inline-end: 8px; white-space: normal; }
+  .factory-request-row .factory-ask-row[data-one-button] > .factory-ask-row__controls { margin-inline-start: 12px; }
+}
+/* A Needs you row's button, before the 112px time as a coordinator row's
+   buttons stand, so their right edges line up down the list. */
+.factory-work-row .factory-row__action > .btn { flex: none; }
 /* The due column is 78px wide, so the due days and the times line up down
    the list. */
 .factory-work-row .factory-row__due { width: 78px; }
@@ -265,9 +276,13 @@
 
 /* In a narrow pane the chips give up their room so the title keeps about
    200px: first the due column, then the step chip, the kind and the PR chip.
-   The asks chip and the time stay. So do the Mode chip, the Coordinator chip
-   and the New mark, which keep their icon or dot and hide their words from
-   sight once the PR chip goes. */
+   The time stays. So do the Mode chip, the Coordinator chip and the New mark,
+   which keep their icon or dot and hide their words from sight once the PR
+   chip goes, and the asks chip, which goes with it on a row with a button. */
+@container (max-width: 1150px) {
+  /* A Needs you row's button takes the step chip's room. */
+  .factory-work-row:has(.factory-row__action > .btn) .factory-work-step { display: none; }
+}
 @container (max-width: 990px) {
   .factory-work-row .factory-row__due { display: none; }
 }
@@ -279,6 +294,8 @@
 }
 @container (max-width: 610px) {
   .factory-work-row .factory-work-pr { display: none; }
+  /* A Needs you row's button takes the asks chip's room, and says the same. */
+  .factory-work-row:has(.factory-row__action > .btn) .factory-work-asks { display: none; }
   .factory-work-row :is(.factory-mode-chip__name, .factory-coordinator-chip__name, .factory-new-line) {
     position: absolute;
     width: 1px;
@@ -287,4 +304,8 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
+@container (max-width: 500px) {
+  /* As on a coordinator's row, the button outlasts the time. */
+  .factory-work-row:has(.factory-row__action > .btn) .factory-row__time { display: none; }
 }

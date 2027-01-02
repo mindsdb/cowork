@@ -51,6 +51,14 @@ describe('the bar', () => {
     expect(progress(push)).toMatchObject({ agent: 'build', step: null });
   });
 
+  it('reads finishing while the signed-off agent still runs its turn', () => {
+    const turn = snapshot({
+      work_items: [workItem(12, { flow_step: 'build', agent_step: 'code', done_stage_session: 'b1', session_ids: ['b1'] })],
+      sessions: [agent('b1', workItemUuid(12))],
+    });
+    expect(states(turn)).toEqual(['done', 'finishing', 'not_started']);
+  });
+
   it('reads needs you while the current agent waits on a prompt in its terminal, with no ask', () => {
     const trust = snapshot({
       work_items: [workItem(1, { session_ids: ['b1'] })],
@@ -104,7 +112,7 @@ describe('the bar', () => {
         agent('b2', workItemUuid(1), { state: 'idle', group: 'idle' }),
       ],
     });
-    expect(states(rerun)).toEqual(['done', 'stopped', 'not_started']);
+    expect(states(rerun)).toEqual(['done', 'idle', 'not_started']);
   });
 
   it('draws Plan alone for a work item started with no kind, in its current state', () => {

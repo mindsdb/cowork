@@ -10,6 +10,7 @@ import type { FactoryRecordsBridge } from '../../shared/factory-records';
 import type { FactoryStartBridge, FactoryStartFailure } from '../../shared/factory-start';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
 import type { FactoryTrayBridge } from '../../shared/factory-tray';
+import type { QueuedStartChange } from '../../shared/factory-queued-start';
 import { IPC } from '../../shared/ipc-channels';
 
 /* The preload's `factoryStart` member (preload.ts). The renderer reaches it
@@ -96,6 +97,12 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     readClaudeTrust: (folders) => ipc.invoke(IPC.FACTORY_CLAUDE_TRUST_READ, folders),
     heldSetup: (askId) => ipc.invoke(IPC.FACTORY_HELD_SETUP, askId),
     runningStarts: () => ipc.invoke(IPC.FACTORY_RUNNING_STARTS),
+    cancelQueuedStart: (askId, queuedAt) => ipc.invoke(IPC.FACTORY_QUEUED_START_CANCEL, askId, queuedAt),
+    onQueuedStart(callback) {
+      const onChange = (_event: IpcRendererEvent, change: QueuedStartChange) => callback(change);
+      ipc.on(IPC.FACTORY_QUEUED_START_CHANGED, onChange);
+      return () => { ipc.removeListener(IPC.FACTORY_QUEUED_START_CHANGED, onChange); };
+    },
     checkBranch: (target) => ipc.invoke(IPC.FACTORY_BRANCH_CHECK, target),
     previewWorktree: (opening) => ipc.invoke(IPC.FACTORY_WORKTREE_PREVIEW, opening),
     worktreeAuthority: (id) => ipc.invoke(IPC.FACTORY_WORKTREE_AUTHORITY, id),

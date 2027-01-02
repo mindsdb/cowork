@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkItemEvent } from '../../../../shared/factory-contract';
+import type { FactoryAsk } from '../asks/types';
 import { agent, ask, keptAsk, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import { doneRun, stageRowView, stageSteps, type StageRowView } from './stageRowView';
@@ -57,7 +58,7 @@ describe('the stage row view', () => {
 
     it('keeps the stop as the step an idle agent stopped at while the user has not approved it', () => {
       const view = at('ux', builder({ group: 'idle', state: 'idle' }), [opened, withdrawn]);
-      expect(view).toMatchObject({ mode: 'resting', state: 'stopped', step: 'ux' });
+      expect(view).toMatchObject({ mode: 'resting', state: 'idle', step: 'ux' });
       expect(marks(view)).toEqual(['plan:done', 'ux:stopped', 'code:todo', 'risks:todo', 'sign_off:todo']);
     });
 
@@ -125,6 +126,21 @@ describe('the stage row view', () => {
     expect(marks(view)).toBeNull();
   });
 
+  it('reads a signed-off agent that still runs its turn as finishing, with Pause and every step behind it', () => {
+    const steps = [{ id: 'ux', label: 'Design', kind: 'stop' }, { id: 'code', label: null, kind: 'work' }, { id: 'sign_off', label: null, kind: 'stop' }] as const;
+    const signed = agent('build', ID, { line_code: null, stage_steps: steps });
+    const view = stageRowView(entryOf(signed, { agent_step: 'code', done_stage_session: 'build' }), signed, []);
+    expect(view).toMatchObject({ mode: 'working', state: 'finishing' });
+    expect(view?.mode === 'working' && view.expandedSteps?.map(step => step.name + ':' + step.mark)).toEqual(['ux:done', 'code:done', 'sign_off:done']);
+  });
+
+  it('reads a signed-off agent that left a background task running as finishing, over its steps, all done', () => {
+    const waiting = agent('build', ID, { group: 'idle', state: 'waiting_outside', line_code: 'background_tasks', background_tasks: 1 });
+    const view = stageRowView(entryOf(waiting, { done_stage_session: 'build' }), waiting, []);
+    expect(view).toMatchObject({ mode: 'resting', state: 'finishing' });
+    expect(marks(view)).toEqual(['plan:done', 'code:done', 'sign_off:done']);
+  });
+
   it("reads the agent's open question as asks, the current step as needs you, and prefers a question to a permission", () => {
     const waiting = agent('build', ID, { group: 'needs_you', state: 'needs_you', line_code: null });
     const permission = ask('a1', { kind: 'permission', session_id: 'build', work_item_id: ID });
@@ -134,26 +150,15 @@ describe('the stage row view', () => {
     expect(marks(view)).toEqual(['plan:done', 'code:needs_you', 'sign_off:todo']);
   });
 
-  it("reads the agent's open cut-off requests as asks, counting them, after any live ask", () => {
-    const waiting = agent('build', ID, { group: 'needs_you', state: 'needs_you', line_code: null });
-    const kept = ['k1', 'k2', 'k3'].map((id, index) => keptAsk(id, {}, { session_id: 'build', work_item_id: ID, opened_at: minutesAgo(9 - index) }));
-    /* A closed one, one of another agent's and one of another project's
-       stay out of the count. */
-    const others = [
-      keptAsk('k4', {}, { session_id: 'build', work_item_id: ID, state: 'withdrawn' }),
-      keptAsk('k5', {}, { session_id: 'review', work_item_id: ID }),
-      keptAsk('k6', {}, { session_id: 'build', work_item_id: ID, project_id: 'other' }),
-    ];
-    const entry = { ...entryOf(waiting), asks: [...kept, ...others] };
-    const view = stageRowView(entry, waiting, []);
-    expect(view).toMatchObject({ mode: 'asks', ask: { ask_id: 'k1' }, cutOff: 3 });
-    expect(marks(view)).toEqual(['plan:done', 'code:needs_you', 'sign_off:todo']);
-    /* A live permission of the agent's comes before them, with no count. */
+  it("reads an agent's cut-off requests as no ask of the stage's, beside a live ask or alone", () => {
+    const idle = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
+    const kept = ['k1', 'k2'].map((id, index) => keptAsk(id, {}, { session_id: 'build', work_item_id: ID, opened_at: minutesAgo(9 - index) }));
     const permission = ask('p1', { kind: 'permission', session_id: 'build', work_item_id: ID, opened_at: minutesAgo(1) });
-    expect(stageRowView({ ...entry, asks: [...kept, permission] }, waiting, [])).toMatchObject({ mode: 'asks', ask: { ask_id: 'p1' }, cutOff: 0 });
-    /* A sign-off still makes the row a hand-off. */
-    const signOff = ask('s1', { kind: 'sign_off', session_id: 'build', work_item_id: ID });
-    expect(stageRowView({ ...entry, asks: [...kept, signOff] }, waiting, [])?.mode).toBe('handoff');
+    const entry = (asks: FactoryAsk[]) => buildEntries(snapshot({
+      work_items: [workItem(12, { flow_step: 'build', agent_step: 'code', session_ids: ['build'] })], sessions: [idle], open_asks: asks }))[0];
+    expect(stageRowView(entry(kept), idle, [])).toMatchObject({ mode: 'resting', state: 'idle' });
+    expect(stageRowView(entry([...kept, permission]), idle, [])).toMatchObject({ mode: 'asks', ask: { ask_id: 'p1' } });
+    expect(entry([...kept].reverse()).cutOff.map(row => row.ask_id)).toEqual(['k1', 'k2']);
   });
 
   it("leaves another agent's ask and a hand-off out of the asks line", () => {
@@ -258,10 +263,10 @@ describe("the steps' times", () => {
     expect(view?.step).toBe('sign_off');
   });
 
-  it("marks an idle agent's current step stopped while its stage isn't signed off", () => {
+  it("reads idle, at the step its agent is at, while that agent is between turns and its stage isn't signed off", () => {
     const idle = agent('build', ID, { group: 'idle', state: 'idle' });
     const view = stageRowView(entryOf(idle), idle, []);
-    expect(view).toMatchObject({ mode: 'resting', state: 'stopped' });
+    expect(view).toMatchObject({ mode: 'resting', state: 'idle' });
     expect(marks(view)).toEqual(['plan:done', 'code:stopped', 'sign_off:todo']);
   });
 

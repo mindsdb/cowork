@@ -760,6 +760,19 @@
         "linear_write": "solicitação do Linear"
       }
     },
+    "reply": {
+      "kind": "Resposta",
+      "waiting": "{agent} está aguardando sua resposta",
+      "wentOn": "{agent} seguiu em frente, então sua resposta não foi enviada.",
+      "label": "Sua resposta para {agent}",
+      "placeholder": "Responda a {agent}",
+      "send": "Enviar",
+      "openChat": "Abrir o Chat",
+      "cut": "Só o final da pergunta aparece.",
+      "readWhole": "Ler a resposta inteira no Chat"
+    },
+    "replaced": "Esta solicitação foi substituída. Responda à que está abaixo.",
+    "closedFirst": "Esta solicitação foi encerrada antes de sua resposta chegar.",
     "permission": {
       "lasting": "Permitir de agora em diante",
       "scope": {
@@ -1322,7 +1335,7 @@
     "keptPlans": "{count, plural, one {um plano} other {# planos}}",
     "keptQuestions": "{count, plural, one {uma pergunta} other {# perguntas}}",
     "keptRequests": "{count, plural, one {uma solicitação de PR de rascunho ou do Linear} other {# solicitações de PR de rascunho ou do Linear}}",
-    "kept": "{items} {count, plural, one {precisa de você. Vai continuar na sua Caixa de entrada.} other {precisam de você. Vão continuar na sua Caixa de entrada.}}"
+    "kept": "{items} {count, plural, one {precisa de você. Vai esperar na página do agente.} other {precisam de você. Vão esperar nas páginas dos agentes.}}"
   },
   "launch": {
     "before": "Antes de {agent} começar",
@@ -1981,6 +1994,19 @@
       "checkedOut": "{repo} está na branch do PR. Primeiro mude para outra branch.",
       "diverged": "Sua branch em {repo} tem commits que o PR não tem. Faça push deles ou remova-os primeiro."
     }
+  },
+  "queuedStart": {
+    "group": "O início do próximo agente",
+    "offer": "{holder} ainda está trabalhando nesta pasta. {agent} inicia quando {holder} estiver ocioso.",
+    "waits": "Inicia quando {holder} estiver ocioso",
+    "background": "{holder} deixou uma tarefa em execução",
+    "taskRuns": "{task} ainda está em execução nesta pasta.",
+    "aTaskRuns": "Uma tarefa ainda está em execução nesta pasta.",
+    "cut": "O último turno de {holder} foi interrompido",
+    "cutNext": "{agent} não iniciou sozinho. Verifique a pasta e clique em Iniciar.",
+    "otherAgent": "{holder} está com esta pasta agora",
+    "otherAgentNext": "{agent} não iniciou sozinho. Clique em Iniciar para iniciá-lo depois de {holder}.",
+    "cancelFailed": "O Cowork não conseguiu cancelar este início. Tente novamente."
   },
   "records": {
     "title": "Registros",

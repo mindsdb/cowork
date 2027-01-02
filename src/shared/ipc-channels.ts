@@ -99,6 +99,10 @@ export const IPC = {
   FACTORY_LAUNCH: 'factory:launch',
   FACTORY_HELD_SETUP: 'factory:held-setup',
   FACTORY_RUNNING_STARTS: 'factory:running-starts',
+  /* A queued Start: the window's Cancel, and desktop main's word that one
+     began or ended (src/main/factory/queued-start.ts). */
+  FACTORY_QUEUED_START_CANCEL: 'factory:queued-start-cancel',
+  FACTORY_QUEUED_START_CHANGED: 'factory:queued-start-changed',
   FACTORY_BRANCH_CHECK: 'factory:branch-check',
   FACTORY_WORKTREE_PREVIEW: 'factory:worktree-preview',
   FACTORY_WORKTREE_AUTHORITY: 'factory:worktree-authority',

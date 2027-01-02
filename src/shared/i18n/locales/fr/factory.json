@@ -760,6 +760,19 @@
         "linear_write": "demande Linear"
       }
     },
+    "reply": {
+      "kind": "Réponse",
+      "waiting": "{agent} attend votre réponse",
+      "wentOn": "{agent} a continué, votre réponse n’a donc pas été envoyée.",
+      "label": "Votre réponse à {agent}",
+      "placeholder": "Répondez à {agent}",
+      "send": "Envoyer",
+      "openChat": "Ouvrir la discussion",
+      "cut": "Seule la fin de la question s’affiche.",
+      "readWhole": "Lire toute la réponse dans la Discussion"
+    },
+    "replaced": "Cette demande a été remplacée. Répondez à celle ci-dessous.",
+    "closedFirst": "Cette demande s’est fermée avant l’arrivée de votre réponse.",
     "permission": {
       "lasting": "Autoriser désormais",
       "scope": {
@@ -1322,7 +1335,7 @@
     "keptPlans": "{count, plural, one {un plan} other {# plans}}",
     "keptQuestions": "{count, plural, one {une question} other {# questions}}",
     "keptRequests": "{count, plural, one {une demande de PR brouillon ou Linear} other {# demandes de PR brouillon ou Linear}}",
-    "kept": "{items} {count, plural, one {a besoin de vous et restera dans votre boîte de réception.} other {ont besoin de vous et resteront dans votre boîte de réception.}}"
+    "kept": "{items} {count, plural, one {a besoin de vous et attendra sur la page de son agent.} other {ont besoin de vous et attendront sur les pages de leurs agents.}}"
   },
   "launch": {
     "before": "Avant le démarrage de {agent}",
@@ -1981,6 +1994,19 @@
       "checkedOut": "{repo} est sur la branche de la PR. Basculez-le d’abord sur une autre branche.",
       "diverged": "Votre branche dans {repo} a des commits que la PR n’a pas. Poussez-les ou supprimez-les d’abord."
     }
+  },
+  "queuedStart": {
+    "group": "Le démarrage du prochain agent",
+    "offer": "« {holder} » travaille encore dans ce dossier. « {agent} » démarre dès que « {holder} » est inactif.",
+    "waits": "Démarre dès que « {holder} » est inactif",
+    "background": "« {holder} » a laissé une tâche en cours",
+    "taskRuns": "{task} s’exécute encore dans ce dossier.",
+    "aTaskRuns": "Une tâche s’exécute encore dans ce dossier.",
+    "cut": "Le dernier tour de « {holder} » a été interrompu",
+    "cutNext": "« {agent} » n’a pas démarré tout seul. Vérifiez le dossier, puis cliquez sur Démarrer.",
+    "otherAgent": "« {holder} » occupe maintenant ce dossier",
+    "otherAgentNext": "« {agent} » n’a pas démarré tout seul. Cliquez sur Démarrer pour le lancer après « {holder} ».",
+    "cancelFailed": "Cowork n’a pas pu annuler ce démarrage. Réessayez."
   },
   "records": {
     "title": "Enregistrements",

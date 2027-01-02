@@ -175,6 +175,8 @@
     "dueToday": "Oggi",
     "waitingInTerminal": "in attesa nel suo terminale da {time}",
     "inTerminal": "In attesa nel suo terminale",
+    "waitingForReply": "Attende la tua risposta",
+    "reply": "Rispondi",
     "pr": "PR #{number}",
     "prs": "{count} PR",
     "prsLabel": "{count, plural, one {PR {numbers}} other {PR {numbers}}}",
@@ -327,6 +329,7 @@
   "workStates": {
     "needs_you": "Ha bisogno di te",
     "working": "Al lavoro",
+    "finishing": "Sta finendo",
     "stopped": "Arrestato",
     "done": "Completato",
     "idle": "Inattivo",
@@ -356,6 +359,8 @@
       "done": "{agent} completato",
       "needs_you": "{agent} ha bisogno di te",
       "working": "{agent} al lavoro",
+      "finishing": "{agent} sta finendo",
+      "idle": "{agent} inattivo",
       "stopped": "{agent} arrestato",
       "sent_back": "{agent} rimandato",
       "not_started": "{agent} dopo"
@@ -874,6 +879,7 @@
     "openSignOff": "{step} ha bisogno di te. Vai all'approvazione.",
     "openSignOffDetails": "{step} ha bisogno di te. Apri i dettagli dell'approvazione.",
     "cutOff": "{count, plural, one {# richiesta è stata interrotta} other {# richieste sono state interrotte}}",
+    "cutOffRequests": "{count, plural, one {# richiesta interrotta} other {# richieste interrotte}}",
     "newestFirst": "prima le più recenti"
   },
   "session": {

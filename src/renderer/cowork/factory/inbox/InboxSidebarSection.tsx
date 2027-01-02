@@ -56,7 +56,8 @@ const GROUP_KEYS: Record<SideBarGroup, string> = {
    ask's card (askCardHeading), read with the asking agent's row at its step
    on this work item, so Review's fix plan reads as one, else the Agents
    list's line for the prompt its longest-waiting agent at one answers in its
-   terminal (InboxEntry.prompt), else "Part c failed" while a part of its
+   terminal (InboxEntry.prompt), else "Waiting for your reply" while an agent
+   waits for one, else "Part c failed" while a part of its
    split has failed, or "2 parts failed". A row whose agents wait only on
    asks that count toward other work items, or on a dialog Cowork can't name,
    gets none here, and Row says "Waiting in its terminal". A row in any other
@@ -72,6 +73,7 @@ function waitLine(entry: InboxEntry, now: number, factory: Translate, agents: Tr
     return askCardHeading(ask, agent && askAgentRow(agent, entry), factory);
   }
   if (entry.prompt) return stateLine(agents, inbox, entry.prompt, now);
+  if (entry.wait?.kind === 'reply') return inbox('row.waitingForReply');
   const failed = entry.item.parts.filter(part => part.state === 'failed');
   return failed.length ? inbox('row.partFailed', { count: failed.length, label: failed[0].label }) : null;
 }
@@ -95,7 +97,7 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, key
   const time = retained ? null : sideBarTimePart(t, entry, now, i18n.language);
   const line = waitLine(entry, now, factory, agentWords, t);
   /* A wait at a dialog in its terminal that Cowork can't name has no line of its own, so the row says where it waits. */
-  const waitContent = entry.standing !== 'needs_you' ? null : line ?? (entry.asks.length ? null : t('row.inTerminal'));
+  const waitContent = entry.standing !== 'needs_you' ? null : line ?? (waitingAsks(entry).length ? null : t('row.inTerminal'));
   const wait = waitContent ? { content: waitContent, text: nodeText(waitContent) } : null;
   const id = entry.item.id;
   /* The row's own page shows: it is the current page. One of its agents or pages shows: it is the current work item. */

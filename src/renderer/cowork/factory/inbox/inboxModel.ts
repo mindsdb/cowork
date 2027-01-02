@@ -28,6 +28,7 @@ import {
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
+import { parseQueuedStart, waitsInQueue } from '../../../../shared/factory-queued-start';
 import { isCoordinatorRequest, isRemindedLater } from '../../../../shared/factory-notifications';
 import { workItemAgents } from '../../../../shared/factory-worktree';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -40,19 +41,18 @@ import { HARNESSES } from '../health/coverage';
 
 const LOGGER = 'renderer.factory';
 
-/* The nine ask kinds that put a work item under Needs you. An agent's ask to
+/* The ask kinds that put a work item under Needs you. An agent's ask to
    add a repository to its work item (`repository_add`) holds the agent until
    the user answers, as a question does. An agent's own
    request to end (`session_close`) counts, so its work item waits on the
    user, while the agent's row stays where the sidecar puts it: SessionRow's
    group counts only the asks in WAITING_ASK_KINDS (cowork-server's
-   cowork/factory/session_state.py), never that request. So does a kept card
-   (`kept_ask`): the sidecar counts it among NONBLOCKING_ASK_KINDS, since no
-   agent waits on it, and the window counts it because it waits on the user.
-   A rule card (`rule_proposal`), an outside-edit card (`memory_change`) and
-   the coordinator's change card (`work_item_change`) block nothing. */
+   cowork/factory/session_state.py), never that request. A cut-off request
+   (`kept_ask`), which no agent waits on any more, a rule card
+   (`rule_proposal`), an outside-edit card (`memory_change`) and the
+   coordinator's change card (`work_item_change`) block nothing. */
 export const BLOCKING_ASK_KINDS: ReadonlySet<FactoryAsk['kind']> = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add', 'session_close', 'kept_ask',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add', 'session_close',
 ]);
 
 /* The literals a SessionRow carries, as cowork-server's
@@ -151,6 +151,18 @@ export interface LineArgs {
    Inbox and the Agents list read the same row. A sidecar older than a field
    leaves it at its default, and a harness, state, watch cause, tools cause or
    line code that a newer sidecar adds reads as null. */
+/* The question an agent ended its turn on in its reply, where it opened no
+   ask, once it waited a minute for the answer. Mirrors ReplyWait in
+   cowork-server's cowork/factory/reply_waits.py. */
+export interface ReplyWait {
+  question: string;
+  /* Only the end of a long question is here. */
+  cut: boolean;
+  /* The turn that asked. */
+  turn_index: number | null;
+  since: string;
+}
+
 export const MAIL_BADGES = ['stopped', 'loop_stopped', 'permission_class', 'no_wait'] as const;
 
 export interface InboxAgent {
@@ -270,6 +282,11 @@ export interface InboxAgent {
      ago, and starts the Idle agent's next turn (SnapshotSessionRow.text_on_its_way
      in cowork-server's cowork/factory/schemas.py). */
   text_on_its_way: boolean;
+  /* What the agent waits for a reply to (SnapshotSessionRow.reply_wait).
+     Absent while it waits for none, and from a sidecar older than the field.
+     It puts the agent's work item under Needs you and its stage at "Waiting
+     for your reply", while the agent's own state stays Idle (agentWork). */
+  reply_wait?: ReplyWait;
 }
 
 /* One agent's cost over all its conversations, in integer micro-USD
@@ -385,11 +402,14 @@ export const SIDE_BAR_GROUPS: readonly SideBarGroup[] = ['needs_you', 'in_progre
 /* Where an entry stands: a side bar group while it is open, or how it closed. */
 export type EntryStanding = SideBarGroup | 'done' | 'dropped' | 'combined';
 
-/* What a Needs you entry waits on: one of its open blocking asks, or one of
+/* An agent that waits for a reply, with what it waits on. */
+export type ReplyingAgent = InboxAgent & { reply_wait: ReplyWait };
+
+/* What a Needs you entry waits on: one of its open blocking asks; one of
    its agents in the needs-you group, such as one at a trust prompt in its
    terminal, which opens no ask, or one whose ask counts toward another work
-   item. */
-export type EntryWait = { kind: 'ask'; ask: FactoryAsk } | { kind: 'agent'; agent: InboxAgent };
+   item; or an agent that waits for a reply. */
+export type EntryWait = { kind: 'ask'; ask: FactoryAsk } | { kind: 'agent'; agent: InboxAgent } | { kind: 'reply'; agent: ReplyingAgent };
 
 /* An open outside-edit card on one of the user's standards. Settings ›
    Factory › Standards and learning shows it under the standard's row, so no
@@ -434,6 +454,11 @@ export interface InboxEntry {
      sessions' own (`sessions`): a session runs beside the stages, so its ask
      never moves the work item or shows on its stage row. */
   asks: FactoryAsk[];
+  /* The open cut-off requests (`kept_ask`) of its agents, its sessions'
+     included, oldest first. They put nothing under Needs you: each waits on
+     its agent's page, and the work item page's stage row opens them, less a
+     session's. */
+  cutOff: FactoryAsk[];
   /* Every agent on it, in the order they joined. */
   agents: InboxAgent[];
   /* The sessions people started from its agents' work, in the same order. */
@@ -804,6 +829,11 @@ function watchCodes(value: unknown): WatchCode[] {
   return texts(value).filter((code): code is WatchCode => (WATCH_CODES as readonly string[]).includes(code));
 }
 
+function replyWait(value: unknown): ReplyWait {
+  const wait = record(value);
+  return { question: text(wait.question), cut: boolean(wait.cut), turn_index: wait.turn_index === null ? null : count(wait.turn_index), since: stamp(wait.since) };
+}
+
 function latestPage(value: unknown): AgentLatestPage | null {
   if (value === undefined || value === null) return null;
   const page = record(value);
@@ -870,6 +900,7 @@ function agent(value: unknown): InboxAgent {
     part_label: optionalText(row.part_label),
     pending_wakeups: optionalNumber(row.pending_wakeups, 0),
     text_on_its_way: row.text_on_its_way === true,
+    ...(row.reply_wait != null && { reply_wait: replyWait(row.reply_wait) }),
   };
 }
 
@@ -1278,7 +1309,7 @@ function ask(value: unknown): FactoryAsk {
      read them, so the ask waits on the user and shows no rows. A kept
      card's `kept` goes on as parsed above, never as sent. */
   const { plan_picks: planPicks, auto, auto_start_hold: startHold, auto_start_hold_personal_row: personalRow,
-    anton_write_approval: approval, launch_failure_reason: reopenReason, launch_failure_folder: failedFolder, kept: _sentKept, ...rest } = row;
+    anton_write_approval: approval, launch_failure_reason: reopenReason, launch_failure_folder: failedFolder, queued_start: queued, kept: _sentKept, ...rest } = row;
   const shownPicks = parsePlanPicks(planPicks);
   const autoAnswer = parseAutoAnswer(auto);
   /* A write approval this build can't read is left out, as the sidecar
@@ -1306,6 +1337,8 @@ function ask(value: unknown): FactoryAsk {
     /* Why the sidecar reopened the ask, read as the reasons this build
        names, and any other as `other`. */
     ...(reopenReason !== undefined && { launch_failure_reason: parseReopenReason(reopenReason) }),
+    /* A queue this build can't read reads as none, so the ask waits on the user. */
+    ...(queued !== undefined && { queued_start: parseQueuedStart(queued) }),
     /* A folder this build can't read reads as none, so the card names no folder. */
     ...(failedFolder !== undefined && { launch_failure_folder: typeof failedFolder === 'string' && failedFolder ? failedFolder : null }),
     terminal_reason: terminalReason,
@@ -1572,10 +1605,14 @@ function earliest(stamps: string[]): string {
   return stamps.reduce((a, b) => (time(a) <= time(b) ? a : b));
 }
 
-/* When a wait began: an ask's opening (a kept card's original's), or the
-   agent's entry into its state. */
+/* When a wait began: an ask's opening, the agent's entry into its state, or
+   the end of the turn that asked for a reply. */
 function waitStart(wait: EntryWait): string {
-  return wait.kind === 'ask' ? askWaitingSince(wait.ask) : wait.agent.state_since;
+  switch (wait.kind) {
+    case 'ask': return askWaitingSince(wait.ask);
+    case 'agent': return wait.agent.state_since;
+    case 'reply': return wait.agent.reply_wait.since;
+  }
 }
 
 /* A Needs you entry waits from its first wait's start (InboxEntry.wait). */
@@ -1605,14 +1642,21 @@ function longestWaiting(agents: InboxAgent[]): InboxAgent | undefined {
   return agents.length ? agents.reduce((a, b) => (time(a.state_since) <= time(b.state_since) ? a : b)) : undefined;
 }
 
-/* The first of a Needs you entry's waits, its oldest ask and its agents'
-   waits alike. An ask wins a tie, as waitSeq puts an agent's wait after
-   every ask that began with it. */
-function firstWait(asks: FactoryAsk[], waiting: InboxAgent[]): EntryWait | null {
+/** The agents that wait for a reply, in their order. A sub-session never
+    does: between its turns it needs the user until its report arrives. */
+export function replyingAgents(agents: readonly InboxAgent[]): ReplyingAgent[] {
+  return agents.filter((agent): agent is ReplyingAgent => agent.reply_wait !== undefined && agent.flow_agent !== 'sub_session');
+}
+
+/* The first of a Needs you entry's waits, its oldest ask, its agents' waits
+   and the replies they wait for alike. An ask wins a tie, as waitSeq puts an
+   agent's wait after every ask that began with it. */
+function firstWait(asks: FactoryAsk[], waiting: InboxAgent[], replying: ReplyingAgent[]): EntryWait | null {
   const ask = asks.at(0);
   const agent = longestWaiting(waiting);
-  if (agent && (!ask || time(agent.state_since) < time(askWaitingSince(ask)))) return { kind: 'agent', agent };
-  return ask ? { kind: 'ask', ask } : null;
+  const waits: EntryWait[] = [...(ask ? [{ kind: 'ask' as const, ask }] : []), ...(agent ? [{ kind: 'agent' as const, agent }] : []),
+    ...replying.map(reply => ({ kind: 'reply' as const, agent: reply }))];
+  return waits.length ? waits.reduce((a, b) => (time(waitStart(a)) <= time(waitStart(b)) ? a : b)) : null;
 }
 
 export interface TerminalPromptScope {
@@ -1723,8 +1767,10 @@ export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<InboxW
  * agent belongs to no work item, such as a Code mode task's, makes no entry.
  * A work item stands in Needs you while it has an open blocking ask, or an
  * agent in the needs-you group, such as one at a trust prompt in its
- * terminal, even while another of its agents works. A session's own ask or
- * wait doesn't count (InboxEntry.sessions), and its work item stays In progress.
+ * terminal, or an agent that waits for a reply (`reply_wait`), even while
+ * another of its agents works. A session's own ask or wait doesn't count
+ * (InboxEntry.sessions), and its work item stays In progress. Nor does a
+ * cut-off request (InboxEntry.cutOff).
  *
  * ⌘K search's Needs you filter keeps the same rule as SQL, in `_work_items`
  * in cowork-server's cowork/factory/search.py. Change both together.
@@ -1750,6 +1796,7 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
   const ruleCounts = new Map<string, RuleItemCounts>();
   const itemProjects = new Map(snapshot.work_items.map(item => [item.id, item.project_id]));
   const asksByItem = new Map<string, FactoryAsk[]>();
+  const cutOffByItem = new Map<string, FactoryAsk[]>();
   for (const open of snapshot.open_asks) {
     if (open.state !== 'open') continue;
     if (isOpenSlotChange(open)) outsideEdits.push(open);
@@ -1758,10 +1805,11 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
     if (open.kind === 'rule_proposal' && open.project_id === itemProjects.get(itemId)) {
       ruleCounts.set(itemId, addRuleItems(ruleCounts.get(itemId) ?? NO_RULE_ITEMS, open.rules ?? []));
     }
-    if (!BLOCKING_ASK_KINDS.has(open.kind)) continue;
-    const asks = asksByItem.get(itemId);
+    const byItem = open.kind === 'kept_ask' ? cutOffByItem : BLOCKING_ASK_KINDS.has(open.kind) ? asksByItem : null;
+    if (!byItem) continue;
+    const asks = byItem.get(itemId);
     if (asks) asks.push(open);
-    else asksByItem.set(itemId, [open]);
+    else byItem.set(itemId, [open]);
   }
   return snapshot.work_items.map(item => {
     const agents = workItemAgents(item, agentsById, agentsByItem.get(item.id) ?? []);
@@ -1769,34 +1817,43 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
     const sessions = agents.filter(agent => agent.flow_agent === 'sub_session')
       .map((agent): EntrySession => ({ agent, asks: open.filter(ask => ask.session_id === agent.session_id) }));
     const ofSessions = new Set(sessions.flatMap(session => session.asks));
+    const cutOff = (cutOffByItem.get(item.id) ?? []).sort(compareAsks);
     const asks = open.filter(ask => !ofSessions.has(ask));
     const start = isOpenWorkItem(item) ? starts.get(item.id) : undefined;
     const answered = answeredByStart(start, asks);
-    const openAsks = asks.filter(ask => !answered.includes(ask));
+    const openAsks = asks.filter(ask => !answered.includes(ask) && !waitsInQueue(ask));
     /* An agent in the needs-you group is busy (agentBusy); a stopped one never waits. */
     const waiting = agents.filter(a => a.group === 'needs_you' && a.flow_agent !== 'sub_session' && !answered.some(ask => ask.session_id === a.session_id));
+    const replying = replyingAgents(agents);
     const retained = retainedAgents({ item, agents }).filter(agent => !stopping.has(stopKey(agent.session_id, agent.launch_seq)));
     const standing = retained.length
-      ? 'in_progress' : workItemStanding(item, openAsks.length > 0 || waiting.length > 0,
+      ? 'in_progress' : workItemStanding(item, openAsks.length > 0 || waiting.length > 0 || replying.length > 0,
         agents.some(agentBusy) || item.handoff_under_way || start?.end === null);
     /* An agent with an open ask here waits through that ask, so only the
        other agents' waits compete with the oldest ask. */
     const asking = new Set(openAsks.map(open => open.session_id));
-    const wait = standing === 'needs_you' ? firstWait(openAsks, waiting.filter(a => !asking.has(a.session_id))) : null;
+    const wait = standing === 'needs_you' ? firstWait(openAsks, waiting.filter(a => !asking.has(a.session_id)), replying) : null;
     /* The line names a prompt only while no ask's heading takes its place,
        and only one the Agents list words: an agent that waits on another work
        item's ask names nothing here. */
     const prompt = standing === 'needs_you' && openAsks.length === 0
       ? longestWaiting(waiting.filter(a => a.line_code !== null && TERMINAL_PROMPTS.has(a.line_code))) ?? null : null;
     return {
-      item, standing, asks, agents, sessions, retained, since: standing === 'in_progress' && start?.end === null ? start.since : sinceOf(standing, item, agents, wait), wait, prompt,
+      item, standing, asks, cutOff, agents, sessions, retained, since: standing === 'in_progress' && start?.end === null ? start.since : sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
-      progress: progressOf({ item, asks: openAsks, agents }, start), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
+      progress: progressOf({ item, asks: openAsks, agents }, startMayQueue({ start, agents }) ? undefined : start), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
       newLine: newLines.get(item.id) ?? null,
       remindedUntil: isRemindedLater(item, now) ? item.snoozed_until : null,
       ...(start && { start }),
     };
   });
+}
+
+/** Whether the click's checks still run while an agent of the work item is in
+    its turn. The start can queue behind that agent, so until it asks the
+    sidecar the stage stays the working agent's. */
+export function startMayQueue({ start, agents }: Pick<InboxEntry, 'start' | 'agents'>): boolean {
+  return start?.end === null && !start.asked && agents.some(agent => agent.group === 'working' && agent.flow_agent !== 'sub_session');
 }
 
 /* The asks that the click behind a running start answers, which wait on
@@ -1805,10 +1862,12 @@ function answeredByStart(start: HandoffStart | undefined, asks: readonly Factory
   return start?.end === null ? asks.filter(open => start.answers.includes(open.ask_id)) : [];
 }
 
-/** The entry's open blocking asks that wait on the person. */
+/** The entry's open blocking asks that wait on the person: neither answered by
+    the click behind a running start, nor waiting by themselves for their
+    folder (waitsInQueue). */
 export function waitingAsks({ asks, start }: Pick<InboxEntry, 'asks' | 'start'>): readonly FactoryAsk[] {
   const answered = answeredByStart(start, asks);
-  return asks.filter(open => !answered.includes(open));
+  return asks.filter(open => !answered.includes(open) && !waitsInQueue(open));
 }
 
 /* Urgent (1), High, Medium, Low, then No priority (0). */
@@ -1891,13 +1950,15 @@ export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
 
 /* What a row shows, so the hold can count the rows a change would move or
    rewrite: the oldest ask names the Needs you line's heading, and the
-   prompt's line code names its prompt. Time labels are left out: they
+   prompt's line code names its prompt. The turn of the reply it waits for
+   tells one wait from the next. Time labels are left out: they
    tick on their own. So is the progress line, which a held row takes from the
    latest snapshot in place (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
-  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.retained.length, entry.reviewCounts, entry.hasOutsideEdit, item.title, item.priority, item.due,
-    item.work_kind, item.changed_seq, entry.sessions.map(({ agent, asks }) => [agent.session_id, agent.group, asks.length]), entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null, entry.newLine, entry.remindedUntil]);
+  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.asks.filter(waitsInQueue).length, entry.retained.length, entry.reviewCounts, entry.hasOutsideEdit, item.title, item.priority, item.due,
+    item.work_kind, item.changed_seq, entry.sessions.map(({ agent, asks }) => [agent.session_id, agent.group, asks.length]), entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null,
+    entry.wait?.kind === 'reply' ? [entry.wait.agent.session_id, entry.wait.agent.reply_wait.turn_index] : null, entry.newLine, entry.remindedUntil]);
 }
 
 /* Held rows keep their place, group and time, and take each work item's

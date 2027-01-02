@@ -43,7 +43,7 @@ describe("a running agent's color", () => {
 
   it('colors the working segment and the Working dot', () => {
     expect(read(join(__dirname, 'progress.css')))
-      .toMatch(/i\[data-state="working"\] \{ background: var\(--state-running\);/);
+      .toMatch(/i:is\(\[data-state="working"\], \[data-state="finishing"\]\) \{ background: var\(--state-running\);/);
     expect(read(join(__dirname, '../parts/parts.css')))
       .toMatch(/\.factory-dot\[data-state="working"\] \{ background: var\(--state-running\); \}/);
   });

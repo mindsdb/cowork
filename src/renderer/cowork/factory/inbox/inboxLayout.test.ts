@@ -40,12 +40,14 @@ describe("the side bar's agent rows", () => {
 describe("the Work items list's time column", () => {
   const GROWS = '.factory-work-row .factory-row__time:has(.factory-work-took, .factory-time--words, .btn)';
   const TOOK = '.factory-work-row .factory-row__time:has(.factory-work-took)';
+  const BESIDE_A_BUTTON = '.factory-work-row:has(.factory-row__action > .btn) .factory-row__time';
 
   it('keeps 112px on every other row, so their columns stay in line', () => {
     const column = declarations(parts, '.factory-row__time');
     expect([column.get('flex'), column.get('width')]).toEqual(['none', '112px']);
-    /* No rule of the list's sets the column's width but the one for the rows that grow. */
-    expect(list.match(/[^\n]*\.factory-row__time[^\n]*\{/g)).toEqual([GROWS + ' {', TOOK + ' {']);
+    /* No rule of the list's sets the column's width but the one for the rows that grow: the last only hides it. */
+    expect(list.match(/[^\n]*\.factory-row__time[^\n]*\{/g)?.map(rule => rule.trim())).toEqual([GROWS + ' {', TOOK + ' {', BESIDE_A_BUTTON + ' {']);
+    expect([...declarations(list, BESIDE_A_BUTTON)]).toEqual([['display', 'none']]);
   });
 
   it("grows past 112px for a row with Reopen and a to-do's added time, up to 55% of the row", () => {
@@ -181,12 +183,12 @@ describe("a coordinator request's row", () => {
     /* No other rule caps it: the card's own rule sets a width the list's
        replaces and no cap, the narrow pane's sets only its margin, and each
        cap in the card's sheet needs an attribute a request's AskRow never
-       sets (CoordinatorRequestRow passes no reason, tag, plan row or Send back). */
+       sets (CoordinatorRequestRow passes no reason, tag, plan row, Send back or queue). */
     expect(declarations(askCards, '.factory-ask-row__kind').has('max-width')).toBe(false);
     expect([...declarations(narrow, '.factory-request-row .factory-ask-row__kind').keys()]).toEqual(['margin']);
     const caps = [...askCards.matchAll(/([^{}\n]*\.factory-ask-row__kind[^{}\n]*) \{[^}]*\bmax-width:/g)].map(rule => rule[1].trim());
     expect(caps.length).toBeGreaterThan(0);
-    for (const selector of caps) expect(selector).toMatch(/\[data-(?:plan-row|tagged|has-reason|sent-back)\]/);
+    for (const selector of caps) expect(selector).toMatch(/\[data-(?:plan-row|tagged|has-reason|sent-back|queue)\]/);
     expect(list.match(/[^\n]*\.factory-ask-row__kind[^\n]*\{[^}]*max-width/g)).toBeNull();
   });
 

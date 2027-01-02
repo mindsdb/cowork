@@ -876,7 +876,7 @@
 .factory-wi-step[data-state="stopped"] .factory-wi-step__mark {
   background: linear-gradient(135deg, var(--factory-ink-idle) 50%, transparent 50%);
 }
-.factory-wi-step[data-state="working"] .factory-wi-step__mark {
+.factory-wi-step:is([data-state="working"], [data-state="finishing"]) .factory-wi-step__mark {
   border-color: var(--accent);
   background: linear-gradient(135deg, var(--accent) 50%, transparent 50%);
 }

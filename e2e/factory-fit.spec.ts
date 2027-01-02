@@ -349,6 +349,19 @@ for (const width of [WIDE, SPLIT]) {
   });
 }
 
+/* Just above each width at which a row with a button drops a part. Italian has the longest button of the nine languages. */
+for (const width of [1151, 991, 851, 731, 611, 520, 501, 450]) for (const language of ['en', 'de', 'it']) {
+  test(`a Needs you row's button leaves its title room in a ${width}px pane, in ${language}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-04T12:00:00Z'));
+    await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+    await open(page, 'work&tab=open&asks=1', width);
+    const row = page.locator('.factory-work-row', { hasText: 'Keep the nightly import' });
+    expect((await box(row.locator('.factory-work-title'))).width).toBeGreaterThan(110);
+    await expect(row.locator('.factory-row__action .btn')).toBeVisible();
+    await expectInside(row);
+  });
+}
+
 for (const width of [WIDE, SPLIT]) {
   for (const tab of ['open', 'done']) {
     test(`the Work items list's ${tab} rows in a ${width}px pane show each time whole`, async ({ page }) => {

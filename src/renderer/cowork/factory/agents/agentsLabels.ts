@@ -426,7 +426,7 @@ export function rowLine(t: Translate, inbox: Translate, agent: InboxAgent, { chi
     return parent.named ? t('session.startedFrom', { agent: parent.title }) : null;
   }
   if (step?.kind === 'signed_off') return t('row.signedOff');
-  if (chip !== 'stopped' || step?.kind !== 'step') return null;
+  if ((chip !== 'stopped' && chip !== 'idle') || step?.kind !== 'step') return null;
   return t(agent.group === 'ended' ? 'line.endedEarly' : 'line.turnEnded');
 }
 

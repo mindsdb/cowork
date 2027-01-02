@@ -248,13 +248,16 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners[1].title).toBe('Retry sync');
   });
 
-  it('lights the Dock dot for a kept card and posts no banner for it', () => {
+  it('lights no Dock dot and posts no banner for a kept card or for an agent that waits for a reply', () => {
     const d = desktop();
     const kept = ask(1, { kind: 'kept_ask', summary: 'Which database should the export read?' });
-    d.notifier.onSnapshot(state(1, [kept]));
+    const waiting = state(1, [kept]);
+    const sessions = waiting.sessions.map(row => ({ ...row, group: 'idle', reply_wait: { question: 'Fix it here too?', cut: false, turn_index: 3, since: '2026-12-14T09:00:00Z' } }));
+    expect(sessions.length).toBeGreaterThan(0);
+    d.notifier.onSnapshot({ ...waiting, sessions });
     d.notifier.onEvent(opened(kept));
     expect(d.banners).toHaveLength(0);
-    expect(d.setBadge).toHaveBeenLastCalledWith(true);
+    expect(d.setBadge).not.toHaveBeenCalledWith(true);
   });
 
   it('keeps rule cards, outside edits and routine events quiet and hides secret question text', () => {

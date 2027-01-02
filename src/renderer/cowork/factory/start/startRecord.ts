@@ -375,12 +375,36 @@ export function restoreRefusedStart(ask: FactoryAsk, held: HeldBranch, givesWay?
   return true;
 }
 
+/* The start of the hand-off `ask` that desktop main runs by itself, on the
+   pick of the click it queued while the ask's row still holds the queue, or
+   null for an ask that is no hand-off. */
+function elsewhere(ask: FactoryAsk): StartOf | null {
+  if (ask.handoff?.kind !== 'next' || !ask.proposal || !hasOpeningSequence(ask.opened_seq)) return null;
+  const queued = ask.queued_start?.click;
+  return { ask_id: ask.ask_id, opened_seq: ask.opened_seq, store_epoch: ask.storeEpoch, work_item_id: ask.work_item_id, agent: ask.proposal.flow_agent,
+    pick: queued ? menuPick(queued.pick) : proposalPick(ask.proposal), own_pick: queued !== undefined && isOwnPick(queued.pick, ask.proposal) };
+}
+
+const runningElsewhere = () => ({ kind: 'refused', refusal: { code: 'launch_running' }, since: Date.now() }) as const;
+
 /* Records the start of `ask` that desktop main still runs for a window that
    reloaded, as a click that meets it does. A record the ask has stays. */
 export function keepStartElsewhere(ask: FactoryAsk): void {
-  if (entries.has(ask.ask_id) || ask.handoff?.kind !== 'next' || !ask.proposal || !hasOpeningSequence(ask.opened_seq)) return;
-  keepEnded({ ask_id: ask.ask_id, opened_seq: ask.opened_seq, store_epoch: ask.storeEpoch, work_item_id: ask.work_item_id,
-    agent: ask.proposal.flow_agent, pick: proposalPick(ask.proposal), own_pick: false }, { kind: 'refused', refusal: { code: 'launch_running' }, since: Date.now() });
+  const start = entries.has(ask.ask_id) ? null : elsewhere(ask);
+  if (start) keepEnded(start, runningElsewhere());
+}
+
+/* Records the queued Start of `ask` that desktop main runs, or the refusal it
+   ended on, in place of what an earlier start of the ask left. A start that
+   runs in this window keeps its own record. */
+export function keepQueuedStart(ask: FactoryAsk, refusal: LaunchRefusal | null): void {
+  const start = startRuns(ask.ask_id) ? null : elsewhere(ask);
+  if (!start) return;
+  /* The go ends the queue, so once its start ended the ask's row no longer
+     holds the click, and the record of its beginning does. */
+  const began = ask.queued_start ? undefined : entries.get(ask.ask_id)?.record;
+  const { pick, own_pick } = began && runsElsewhere(began) ? began : start;
+  keepEnded({ ...start, pick, own_pick }, refusal ? { kind: 'refused', refusal } : runningElsewhere());
 }
 
 /* Forgets that a start of the ask ran elsewhere, once it ended with no

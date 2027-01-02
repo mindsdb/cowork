@@ -30,6 +30,7 @@ import {
   SESSION_ID_PATTERN,
   LAUNCH_FAILED_PATH,
   SESSION_END_PATH,
+  CODEX_START_LINE_SHELL, WORK_KINDS,
   KNOWN_EXIT_HEADER, LAUNCH_SEQ_HEADER, SKILL_PAGING_HEADER, PROJECT_SKILLS_OFF_HEADER, REPLACED_SESSION_HEADER,
   NEWEST_LAUNCH_SEQ_HEADER,
   PERMISSION_MODE_FLAGS,
@@ -71,8 +72,13 @@ import {
   refusedPortName, validPorts, validPreview, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
 } from '../../shared/factory-worktree';
 import {
-  decodedHeader, refusedSkill, refusedSkillDependency, type EndAgentResult, type RelaunchNoReason, type WriteUnansweredReason, type WriteUnavailableReason,
+  decodedHeader, refusedSkill, refusedSkillDependency, type EndAgentResult, type LaunchAnswer, type LaunchRefusal, type RelaunchNoReason,
+  type WriteUnansweredReason, type WriteUnavailableReason,
 } from '../../shared/factory-launch';
+import {
+  QUEUED_START_HOLD_PATH, QUEUED_START_PATH, QUEUED_STARTS_PATH,
+  type CancelQueuedStartResult, type QueuedStartHold, type QueuedStarts, type ReadyQueuedStart,
+} from '../../shared/factory-queued-start';
 export { refusedSkill } from '../../shared/factory-launch';
 import { isResumeSignal, SESSION_RESUME_MISSING_TRANSCRIPT_PATH, SESSION_RESUME_SIGNAL_PATH, type ResumeSignal } from '../../shared/factory-resume';
 import { parseClaudeTrust } from './claude-trust';
@@ -889,6 +895,128 @@ export async function reportMissingTranscript(
     headers: { [FACTORY_SIGNED_IN_HEADER]: '1' }, timeoutMs: CALL_TIMEOUT_MS,
   });
   return result.kind === 'response' && result.response.ok;
+}
+
+/* What the ask's answer route said to a queued Start's click:
+   - recorded: the go is recorded.
+   - refused: the route recorded no go, and `refusal` is what the launch ends
+     with.
+   - unknown: the post may have recorded it and its answer was lost, so only
+     the launch's next step can tell. */
+export type QueuedGoAnswer =
+  | { readonly kind: 'recorded' }
+  | { readonly kind: 'refused'; readonly refusal: LaunchRefusal }
+  | { readonly kind: 'unknown' };
+
+/* Desktop main's calls for the queued Starts (queued-start.ts). */
+export interface QueuedStartClient {
+  /* The queued Starts that can start now and how many still wait, or null
+     when no proven sidecar answered with a readable list. */
+  list(): Promise<QueuedStarts | null>;
+  /* Posts the stored click, with its `queued_at`, to the ask's answer route,
+     as the window posts a Start (postFactoryAnswer in the renderer's
+     useFactoryAsks.ts). */
+  answer(askId: string, answer: LaunchAnswer): Promise<QueuedGoAnswer>;
+  /* Keeps the queue from starting until the user clicks. `gone`: the ask no
+     longer holds that queue, since it was canceled, replaced or answered. */
+  hold(askId: string, queuedAt: string, hold: QueuedStartHold): Promise<'held' | 'gone' | 'failed'>;
+  cancel(askId: string, queuedAt: string): Promise<CancelQueuedStartResult>;
+}
+
+/* A path of one ask, its id kept in one segment as askSegment() in the
+   renderer's askRoute.ts keeps it: a plain id as it is, and any other as `~`
+   and its UTF-8 bytes in base64url, which `id_encoding` names to the sidecar. */
+function askPath(template: string, askId: string, query: Readonly<Record<string, string>> = {}): string {
+  const plain = /^[A-Za-z0-9_-]{1,256}$/.test(askId);
+  const segment = plain ? askId : '~' + Buffer.from(askId, 'utf8').toString('base64url');
+  const search = new URLSearchParams({ ...query, ...(!plain && { id_encoding: 'base64url' }) }).toString();
+  return template.replace('{ask_id}', () => segment) + (search && '?' + search);
+}
+
+const ASK_ANSWER_PATH = '/api/v1/factory/asks/{ask_id}/answer';
+
+/* A listed queued Start desktop main can read. Its launch options are checked
+   whole before the launch (readQueuedStartOptions in launch-wiring.ts). */
+function isReadyQueuedStart(value: unknown): value is ReadyQueuedStart {
+  if (!isRecord(value) || !isRecord(value.answer) || !isRecord(value.accepted)) return false;
+  const { answer, accepted } = value;
+  return typeof value.ask_id === 'string' && value.ask_id !== '' && typeof value.queued_at === 'string' && value.queued_at !== ''
+    && typeof value.project_id === 'string' && typeof value.work_item_id === 'string' && isOneOf(FLOW_AGENTS, value.flow_agent)
+    && (value.work_kind === null || isOneOf(WORK_KINDS, value.work_kind))
+    && [value.part_label, value.branch_name, value.ui_locale, value.expected_holder].every(stringOrNull)
+    && answer.decision === 'start' && isPositiveInteger(answer.opened_seq) && isRecord(answer.pick)
+    && Array.isArray(accepted.acknowledged_warnings) && stringOrNull(accepted.skill_warning_revision)
+    && Array.isArray(accepted.codex_checkouts) && (accepted.check_context === null || isRecord(accepted.check_context));
+}
+
+/* The list, without the rows desktop main can't read, or null for any other
+   body. */
+function parseQueuedStarts(body: unknown): QueuedStarts | null {
+  if (!isRecord(body) || !Array.isArray(body.ready) || typeof body.waiting !== 'number') return null;
+  const ready = body.ready.filter(isReadyQueuedStart);
+  if (ready.length !== body.ready.length) diagnostic(LOGGER, 'WARNING', 'factory_queued_start_unreadable');
+  return { ready, waiting: body.waiting };
+}
+
+/* Why a queued Start's click recorded no go, as the launch ends with it. Any
+   reason the launch has no words of its own for says the ask changed. */
+function clickRefusal(reason: unknown): LaunchRefusal {
+  if (reason === 'queue_waits') return { code: 'worktree_busy' };
+  if (reason === 'queue_changed') return { code: 'go_refused', go: 'go_changed' };
+  if (reason === 'code_worktree_unavailable') return { code: 'launch_failed', reason: 'agent_writes_code' };
+  if (reason === CODEX_START_LINE_SHELL) return { code: 'launch_failed', reason: 'start_line_refused' };
+  if (isOneOf(GO_REFUSALS, reason)) return { code: 'go_refused', go: reason };
+  return { code: 'start_answer_refused', reason: 'ask_changed' };
+}
+
+export function createQueuedStartClient(deps: LaunchClientDeps): QueuedStartClient {
+  const call = (method: SidecarRequest['method'], path: string, body?: unknown) => callSidecar(deps, {
+    method, path, body, headers: { [FACTORY_SIGNED_IN_HEADER]: '1' }, timeoutMs: deps.callTimeoutMs ?? CALL_TIMEOUT_MS,
+  });
+  const unsent: QueuedGoAnswer = { kind: 'refused', refusal: { code: 'go_unanswered' } };
+
+  async function putHold(askId: string, queuedAt: string, hold: QueuedStartHold): Promise<number | null> {
+    const sent = await call('PUT', askPath(QUEUED_START_HOLD_PATH, askId), { queued_at: queuedAt, hold });
+    return sent.kind === 'response' ? sent.response.status : null;
+  }
+
+  return {
+    async list() {
+      const sent = await call('GET', QUEUED_STARTS_PATH);
+      return sent.kind === 'response' && sent.response.ok ? parseQueuedStarts(await readJson(sent.response)) : null;
+    },
+    async answer(askId, answer) {
+      const sent = await call('POST', askPath(ASK_ANSWER_PATH, askId), answer);
+      if (sent.kind === 'no_sidecar') return unsent;
+      if (sent.kind === 'failed') return writeNotAnswered(sent.error).kind === 'unanswered' ? { kind: 'unknown' } : unsent;
+      const { response } = sent;
+      if (response.ok) return { kind: 'recorded' };
+      /* A 5xx can follow a committed go. */
+      if (response.status >= 500) return { kind: 'unknown' };
+      /* Any other status refuses the call itself, as a 401 does, and says
+         nothing of the click. */
+      if (response.status !== 404 && response.status !== 409 && response.status !== 422) return unsent;
+      const body = await readJson(response);
+      return { kind: 'refused', refusal: clickRefusal(isRecord(body) ? body.reason ?? body.detail : undefined) };
+    },
+    async hold(askId, queuedAt, hold) {
+      let status = await putHold(askId, queuedAt, hold);
+      /* The sidecar refuses a hold whose check carries more detail than it
+         keeps (LAUNCH_CHECK_MAX_BYTES in cowork-server's ask_records.py).
+         The hold stands without its checks, so the start isn't tried again
+         and again. */
+      if (status === 422 && hold.checks.length > 0) status = await putHold(askId, queuedAt, { ...hold, checks: [] });
+      if (status === 200) return 'held';
+      return status === 409 || status === 404 ? 'gone' : 'failed';
+    },
+    async cancel(askId, queuedAt) {
+      const sent = await call('DELETE', askPath(QUEUED_START_PATH, askId, { queued_at: queuedAt }));
+      if (sent.kind !== 'response') return { ok: false, reason: 'failed' };
+      if (sent.response.ok) return { ok: true };
+      const body = sent.response.status === 409 ? await readJson(sent.response) : undefined;
+      return { ok: false, reason: isRecord(body) && body.reason === 'start_began' ? 'began' : 'failed' };
+    },
+  };
 }
 
 export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {

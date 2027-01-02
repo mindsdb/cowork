@@ -815,6 +815,19 @@
         "linear_write": "Linear のリクエスト"
       }
     },
+    "reply": {
+      "kind": "返信",
+      "waiting": "{agent}があなたの返信を待っています",
+      "wentOn": "{agent}が先に進んだため、返信は送信されませんでした。",
+      "label": "{agent}への返信",
+      "placeholder": "{agent}に返信",
+      "send": "送信",
+      "openChat": "チャットを開く",
+      "cut": "質問の最後の部分だけが表示されています。",
+      "readWhole": "チャットで返信全体を読む"
+    },
+    "replaced": "このリクエストは置き換えられました。下のリクエストに回答してください。",
+    "closedFirst": "このリクエストは、回答が届く前に終了しました。",
     "permission": {
       "lasting": "今後は許可",
       "scope": {
@@ -1377,7 +1390,7 @@
     "keptPlans": "{count, plural, other {プラン#件}}",
     "keptQuestions": "{count, plural, other {質問#件}}",
     "keptRequests": "{count, plural, other {ドラフト PR または Linear のリクエスト#件}}",
-    "kept": "{items}{count, plural, other {にはあなたの対応が必要です。受信トレイに残ります。}}"
+    "kept": "{items}{count, plural, other {にはあなたの対応が必要です。エージェントのページに残ります。}}"
   },
   "launch": {
     "before": "{agent}を開始する前に",
@@ -2036,6 +2049,19 @@
       "checkedOut": "{repo} でPRのブランチがチェックアウトされています。先に別のブランチに切り替えてください。",
       "diverged": "{repo} のあなたのブランチには、PRにないコミットがあります。先にプッシュするか削除してください。"
     }
+  },
+  "queuedStart": {
+    "group": "次のエージェントの開始",
+    "offer": "「{holder}」がまだこのフォルダーで作業中です。「{holder}」が待機状態になると「{agent}」を開始します。",
+    "waits": "「{holder}」が待機状態になると開始します",
+    "background": "「{holder}」のタスクがまだ実行中です",
+    "taskRuns": "{task} がこのフォルダーでまだ実行中です。",
+    "aTaskRuns": "タスクがこのフォルダーでまだ実行中です。",
+    "cut": "「{holder}」の最後のターンが途中で終わりました",
+    "cutNext": "「{agent}」は自動で開始しませんでした。フォルダーを確認してから「開始」をクリックしてください。",
+    "otherAgent": "現在「{holder}」がこのフォルダーを使っています",
+    "otherAgentNext": "「{agent}」は自動で開始しませんでした。「{holder}」の後に開始するには「開始」をクリックしてください。",
+    "cancelFailed": "この開始をキャンセルできませんでした。もう一度お試しください。"
   },
   "records": {
     "title": "記録",

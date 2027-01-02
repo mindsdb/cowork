@@ -2,6 +2,7 @@ import { isServiceHarness, type FactoryStartPick } from '../../../../shared/fact
 import { settingsStopStart, type PermissionReading } from '../../../../shared/factory-permission';
 import type { WorktreePreview } from '../../../../shared/factory-worktree';
 import { factoryLaunch } from '../../../platform/host';
+import { queueHolder } from './queuedStart';
 
 /*
  * The gate a next-agent ask's Start waits on beside the repositories, the
@@ -17,7 +18,8 @@ import { factoryLaunch } from '../../../platform/host';
  *   preview couldn't read it.
  * - `holder_busy`: the agent that holds that folder is mid-turn, still
  *   preparing, or shared, so desktop main would refuse the launch with
- *   worktree_busy after the go.
+ *   worktree_busy after the go. A Start that can queue behind that agent
+ *   (queueHolder) doesn't hold on it.
  * - `settings_unknown`: one of the user's own Claude Code settings files
  *   reads as unknown, which the launcher refuses only after the branch and
  *   the worktree exist (settingsStopStart).
@@ -36,6 +38,8 @@ export interface StartGateFacts {
   /* The user's own permission setting for the Start's harness, or null where
      none was read. */
   readonly reading: PermissionReading | null;
+  /* The Start's click can queue behind a busy holder (queuedStart.ts). */
+  readonly queues?: boolean;
 }
 
 /* Whether this desktop launches an agent on `harness`: the Codex engine and
@@ -54,10 +58,10 @@ export function shellRunsLaunchMode(launchMode: FactoryStartPick['launch_mode'])
 }
 
 /* What holds the Start now, or null when nothing does. */
-export function startHold({ pick, writer, preview, reading }: StartGateFacts): StartHold | null {
+export function startHold({ pick, writer, preview, reading, queues = false }: StartGateFacts): StartHold | null {
   if (!shellRunsHarness(pick.harness)) return 'shell';
   if (writer && preview === null) return 'folder_unread';
-  if (writer && preview?.holder_busy) return 'holder_busy';
+  if (writer && preview?.holder_busy && !(queues && queueHolder(preview))) return 'holder_busy';
   if (reading !== null && settingsStopStart(reading)) return 'settings_unknown';
   return null;
 }

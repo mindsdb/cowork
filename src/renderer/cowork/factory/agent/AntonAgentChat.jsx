@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
-import { cancelResponse, fetchInFlightStatus, fetchOlderMessages, fetchSessionResult, streamMessage, tailInFlight } from '../../api';
+import { cancelResponse, fetchInFlightStatus, fetchOlderMessages, fetchSessionResult, tailInFlight } from '../../api';
 import { answerBody, initialStreamState, reduceStream, roundText, visibleFirstTake } from '../../lib/responseStreamAdapter';
 import { applySessionMessages } from '../../lib/conversationHistory';
 import { mergeMessagePage, reconcilePaginationState } from '../../lib/mergeMessagePage';
@@ -15,6 +15,7 @@ import { StartPicks } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { acceptedAntonTrayTurns } from './antonTrayTurns';
+import { streamAntonTurn } from './chatSends';
 import { startLineNote } from './chatModel';
 import { sessionStartText } from '../subSessions/sessionStart';
 import { SessionStartLine } from '../subSessions/SessionStartLine';
@@ -195,10 +196,8 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
         const message = { role: 'user', content: text, attachments: files.merged };
         return new Promise((accept, refuse) => {
           rejectSend = refuse;
-          follow(callbacks => streamMessage(sessionId, text, { projectId, projectName, harness: 'anton',
-            model: selected.model, reasoningEffort: selected.effort, attachmentIds: files.attachmentIds, output,
-            resetPicks: [...(selected.model === null ? ['model'] : []), ...(selected.effort === null ? ['reasoning_effort'] : [])],
-            ...callbacks }), message, accept, refuse);
+          follow(callbacks => streamAntonTurn(sessionId, text,
+            { projectId, projectName, pick: selected, attachmentIds: files.attachmentIds, output }, callbacks), message, accept, refuse);
         });
       },
       async stop() {
