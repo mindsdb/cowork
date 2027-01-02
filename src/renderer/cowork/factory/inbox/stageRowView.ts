@@ -21,13 +21,14 @@
  *   page's strip holds Start.
  * - `working`: the agent runs (its group is working). The row reads
  *   "Build · Code · Working" with Pause, and nothing else. Once the user
- *   signed the stage off, it reads "Build · Finishing" until the turn ends.
+ *   signed the stage off, it reads "Build · Finishing" until the agent works no more (stageState).
  * - `needs_you`: the agent waits on a prompt in its terminal with no ask
  *   here. The row reads "Build · Code · Needs you" with Pause, over the steps.
  * - `stopped`: the agent stopped, and the row offers Resume over the steps.
  * - `resting`: the agent is idle or ended, over the steps. The row reads
  *   "Build · Done" once the stage is done, with every step through Sign-off
- *   done, and "Build · Code · Stopped" before that.
+ *   done, "Build · Finishing" over the same steps while a signed-off agent
+ *   waits on a background task, and "Build · Code · Stopped" before that.
  *
  * A work item with no current agent has no row. The steps come from the
  * agent's own step list (stepsFor) and the step it stands at (agentStep,

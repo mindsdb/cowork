@@ -15,10 +15,11 @@
  *   doesn't read Needs you while its hand-off waits.
  * - Stopped: its agent ended without a hand-off, and the ended card waits.
  * - Finishing: the user signed the stage off, and the agent they signed off
- *   still runs its turn, or its next one is on its way.
+ *   still works (agentWorks): it runs its turn, or waits on something other
+ *   than the user, such as a background task it left running.
  * - Done: the user signed the stage off, as the sidecar says
- *   (InboxWorkItem.done_stage_session). A background task its agent left
- *   running doesn't hold the word.
+ *   (InboxWorkItem.done_stage_session), and nothing of that agent's is left
+ *   to wait for.
  * - Working: an agent of the stage works, or its hand-off is under way.
  * - Idle: its newest agent is between turns, and can take another.
  * - Stopped: anything else, such as an agent that stopped or failed partway.
@@ -37,7 +38,7 @@ import { agentPart, buildsAPart, newestAgentOfStep, workItemAgents } from '../..
 import { holdsAgent, isEndedCard, type AskKind, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import type { DotState } from '../parts/StateDot';
-import { agentRuns, agentWorks, type InboxAgent, type InboxEntry, type InboxSnapshot } from './inboxModel';
+import { agentWorks, type InboxAgent, type InboxEntry, type InboxSnapshot } from './inboxModel';
 
 type AgentIds = Pick<InboxAgent, 'session_id' | 'project_id'>;
 
@@ -52,7 +53,7 @@ export type AgentWork = 'needs_you' | 'working' | 'stopped' | 'done' | 'idle';
 export type StageState = AgentWork | 'finishing' | 'sent_back' | 'not_started';
 
 /* Whether the user's sign-off is behind the stage, so nothing names a step it
-   is at: it is done, or its signed-off agent still finishes its turn. */
+   is at: it is done, or its signed-off agent still works. */
 export function stageSignedOff(state: StageState): boolean {
   return state === 'done' || state === 'finishing';
 }
@@ -150,12 +151,6 @@ function needsUser(agent: InboxAgent, asks: readonly FactoryAsk[]): boolean {
     || !agentWorks(agent) && !!(signOffAsk(asks, agent) ?? agentAsk(asks, agent));
 }
 
-/* Whether the agent runs a turn now, or the text that starts its next one is
-   on its way. A background task or a wakeup of its own alone is neither. */
-function runsOn(agent: InboxAgent): boolean {
-  return agentRuns(agent) || agent.state === 'idle' && agent.text_on_its_way;
-}
-
 /* Whether an agent that runs no turn can take another: it neither ended nor
    stopped partway. */
 function betweenTurns(agent: InboxAgent): boolean {
@@ -179,7 +174,7 @@ export function stageState(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, 
   if (asked) return 'needs_you';
   const newest = newestAgentOfStep(item, agents);
   if (newest && endedAsk(asks, newest)) return 'stopped';
-  if (agents.some(agent => agent.session_id === item.done_stage_session && runsOn(agent))) return 'finishing';
+  if (agents.some(agent => agent.session_id === item.done_stage_session && agentWorks(agent))) return 'finishing';
   if (item.done_stage_session !== null) return 'done';
   if (own.some(agentWorks) || item.handoff_under_way) return 'working';
   /* No agent has run the stage yet, and what is open is the user's Start. */
