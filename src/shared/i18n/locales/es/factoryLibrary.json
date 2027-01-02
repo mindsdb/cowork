@@ -38,7 +38,7 @@
     "name": "Linear: {state}",
     "named": "Linear: {state} · {title}",
     "syncedTip": "Sincronizado {time}",
-    "outdatedTip": "Hay una versión más reciente en Linear. Guarda para conservar la tuya junto a ella.",
+    "outdatedTip": "Hay una versión más reciente en Linear que aún no está en tu borrador.",
     "offTip": "La sincronización está desactivada",
     "pageChanged": "La página cambió después de que aprobaras la subida.",
     "clickToRetry": "{reason} Haz clic para reintentar.",
@@ -240,11 +240,11 @@
     "quietSaved": "Guardado",
     "quietSaving": "Guardando…",
     "waitForMerge": "Sin guardar: hay una versión más reciente",
+    "waitsOnClash": "Sin guardar: hay un conflicto por resolver",
     "viewMarkdown": "Ver Markdown",
     "loadingEditor": "Cargando el editor…",
     "editorLabel": "Markdown",
     "hint": "Estás editando «{title}». Pulsa Esc y luego Tab para salir del editor.",
-    "saved": "Guardado, versión {version}",
     "notSaved": "Sin guardar: {reason}",
     "restored": "Se restauró un borrador sin guardar ({time}).",
     "discard": "Descartar",
@@ -311,31 +311,56 @@
       "page_file_unreadable": "Cowork no puede leer el archivo de la página",
       "page_file_too_large": "el archivo de la página es demasiado grande",
       "page_file_link": "el archivo de la página es un enlace simbólico",
-      "user_story_signed": "este texto no incluye el plan al que diste el visto bueno. Fusiona la versión más reciente para guardarlo",
+      "user_story_signed": "este texto no incluye el plan al que diste el visto bueno",
       "not_found": "la página ya no existe",
       "invalid": "la biblioteca rechazó el texto",
       "outdated": "la biblioteca es más antigua que esta ventana y no puede guardar cambios",
       "unknown": "algo salió mal"
     },
     "newer": {
-      "session": "{writer} guardó la versión {version} mientras editabas.",
-      "external": "Una edición fuera de Cowork guardó la versión {version} mientras editabas.",
-      "externalSuspected": "Una edición fuera de Cowork, posiblemente hecha por {writer}, guardó la versión {version} mientras editabas.",
-      "user": "Guardaste la versión {version} mientras editabas.",
       "showDiff": "Ver las diferencias",
-      "merge": "Fusionar",
-      "mergeFailed": "No se han podido cargar las versiones para fusionarlas. Inténtalo de nuevo.",
-      "withFailure": "{saved} {failure}"
+      "mergeFailed": "No se han podido cargar las versiones para fusionarlas. Inténtalo de nuevo."
     },
     "clash": {
-      "session": "Se detuvo la fusión: las mismas líneas cambiaron en tu borrador y en la versión de {writer}. Cada conflicto está marcado.",
-      "external": "Se detuvo la fusión: las mismas líneas cambiaron en tu borrador y en una edición fuera de Cowork. Cada conflicto está marcado.",
-      "user": "Se detuvo la fusión: las mismas líneas cambiaron en tu borrador y en otra versión que guardaste. Cada conflicto está marcado.",
+      "opened": "Una versión más reciente cambió un párrafo que tú también cambiaste. La página no se guarda hasta que elijas qué texto se queda.",
+      "openedMore": "Una versión más reciente cambió otro párrafo que tú también cambiaste. Hay {count, plural, one {# conflicto} other {# conflictos}} por resolver.",
+      "left": "{count, plural, one {Queda # conflicto} other {Quedan # conflictos}} por resolver. La página no se guarda hasta que elijas qué texto se queda.",
+      "session": "Las mismas líneas cambiaron en tu borrador y en la versión de {writer}. Cada conflicto está marcado.",
+      "external": "Las mismas líneas cambiaron en tu borrador y en una edición fuera de Cowork. Cada conflicto está marcado.",
+      "user": "Las mismas líneas cambiaron en tu borrador y en otra versión que guardaste. Cada conflicto está marcado.",
       "back": "Volver al borrador",
-      "copyFirst": "Copia antes lo que quieras conservar: «Descartar» elimina tu borrador y abre la versión más reciente.",
       "yourDraft": "Tu borrador",
       "mark": "Conflicto:"
     }
+  },
+  "join": {
+    "saved": {
+      "session": "{writer} guardó la versión {version} mientras escribías.",
+      "external": "Una edición fuera de Cowork guardó la versión {version} mientras escribías.",
+      "externalSuspected": "Una edición fuera de Cowork, posiblemente hecha por {writer}, guardó la versión {version} mientras escribías.",
+      "user": "También guardaste la versión {version}."
+    },
+    "line": "{saved} {clash}",
+    "clash": {
+      "sections": "{count, plural, one {Su cambio en {sections} ya está fusionado, y su cambio en este párrafo entra en conflicto con el tuyo.} other {Sus cambios en {sections} ya están fusionados, y su cambio en este párrafo entra en conflicto con el tuyo.}}",
+      "some": "Sus otros cambios ya están fusionados, y su cambio en este párrafo entra en conflicto con el tuyo.",
+      "none": "Su cambio en este párrafo entra en conflicto con el tuyo."
+    },
+    "yours": "Tu texto · sin guardar",
+    "showDiff": "Ver las diferencias",
+    "keep": "Conservar el tuyo",
+    "use": {
+      "session": "Usar la de {writer}",
+      "external": "Usar la edición externa",
+      "user": "Usar la versión {version}"
+    },
+    "removed": {
+      "session": "{writer} eliminó esto",
+      "external": "La edición externa eliminó esto",
+      "user": "La versión {version} eliminó esto",
+      "you": "Eliminaste esto"
+    },
+    "changed": "{who}, {when}:"
   },
   "imagePage": {
     "changed": "Modificado: {date}",

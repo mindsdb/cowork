@@ -314,12 +314,13 @@ class SourceReader {
 
   private text(siblings: readonly HastNode[], value: string, index: number, outer: SourceRange, inTable: boolean) {
     const place = placeOf(siblings[index]);
-    if (place || !value.trim()) {
-      this.prose(value, place ?? outer, inTable);
+    if (place) {
+      this.prose(value, place, inTable);
       return;
     }
     /* Text split from one node, such as an item without its key, still reads
-       in order in the source its neighbors leave. */
+       in order in the source its neighbors leave, and so does the whitespace
+       between two blocks. */
     const gap = this.gapAround(siblings, index, outer);
     const run = siblings.slice(gap.first, gap.last + 1).map(flatText);
     const units = alignUnits(run.join(''), unitsOf(this.source, gap.place, true, inTable), false);

@@ -20,10 +20,10 @@ function stored(actor: PageActor): PageVersionDetail {
   };
 }
 
-/* The clashes Merge found, from the merge itself. */
+/* The clashes, from the merge itself. */
 function clashes(): MergeClash[] {
   const result = threeWayMerge({ base: BASE, draft: DRAFT, theirs: THEIRS, separator: '\n' });
-  if (result.ok) throw new Error('The fixture expected a clash');
+  if (result.clashes.length === 0) throw new Error('The fixture expected a clash');
   return result.clashes;
 }
 
@@ -50,47 +50,37 @@ interface WriterCase {
 }
 
 const WRITERS: WriterCase[] = [
-  { writer: 'Build', actor: BUILD, line: 'Merge stopped: you and Build changed the same lines. Each clash is marked.' },
+  { writer: 'Build', actor: BUILD, line: 'You and Build changed the same lines. Each clash is marked.' },
   {
     writer: 'an edit outside Cowork', actor: { kind: 'external', id: null },
-    line: 'Merge stopped: you and an edit outside Cowork changed the same lines. Each clash is marked.',
+    line: 'You and an edit outside Cowork changed the same lines. Each clash is marked.',
   },
   {
     writer: 'another save of yours', actor: { kind: 'user', id: 'owner' },
-    line: 'Merge stopped: you and another save of yours changed the same lines. Each clash is marked.',
+    line: 'You and another save of yours changed the same lines. Each clash is marked.',
   },
   {
     writer: 'Auto', actor: { kind: 'auto', id: null },
-    line: 'Merge stopped: you and Auto changed the same lines. Each clash is marked.',
+    line: 'You and Auto changed the same lines. Each clash is marked.',
   },
 ];
 
-it.each(WRITERS)('says Merge stopped on a clash with $writer', ({ actor, line }) => {
+it.each(WRITERS)('names the clash with $writer', ({ actor, line }) => {
   render(<DraftDiff draft={DRAFT} theirs={stored(actor)} agent="Build" writerSessionId={BUILD.id} clashes={clashes()} onClose={() => {}} />);
   expect(screen.getByRole('alert')).toHaveTextContent(line);
   expect(screen.getByRole('region', { name: line })).toBeInTheDocument();
 });
 
-it('draws the stopped line as the edit\'s other notices draw theirs, with no icon', () => {
+it('draws the clash line as the edit\'s other notices draw theirs, with no icon', () => {
   render(<DraftDiff draft={DRAFT} theirs={stored(BUILD)} agent="Build" writerSessionId={BUILD.id} clashes={clashes()} onClose={() => {}} />);
   const line = screen.getByRole('alert');
   expect(line.querySelector('svg')).toBeNull();
   expect(within(line).getByRole('button', { name: 'Back to the draft' })).toBeVisible();
 });
 
-it('offers Discard, with what to copy first, only while the draft can’t save over the signed plan', () => {
-  const onDiscard = vi.fn();
-  const diff = (discards: boolean) => <DraftDiff draft={DRAFT} theirs={stored(BUILD)} agent="Build" writerSessionId={BUILD.id} clashes={clashes()}
-    onClose={() => {}} onDiscard={discards ? onDiscard : undefined} />;
-  const { rerender } = render(diff(false));
-  expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
-  expect(screen.queryByText(/^Copy what you want to keep first/)).toBeNull();
-  rerender(diff(true));
-  expect(screen.getByText('Copy what you want to keep first: Discard drops your draft and opens the newest version.')).toBeVisible();
-  /* The region keeps the stopped line's name alone. */
-  expect(screen.getByRole('region', { name: 'Merge stopped: you and Build changed the same lines. Each clash is marked.' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-  expect(onDiscard).toHaveBeenCalledOnce();
+it('offers Back to the draft and nothing else, since a clash is closed in the editor', () => {
+  render(<DraftDiff draft={DRAFT} theirs={stored(BUILD)} agent="Build" writerSessionId={BUILD.id} clashes={clashes()} onClose={() => {}} />);
+  expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Back to the draft']);
 });
 
 it('marks each clash on both sides of the diff, and names it to a screen reader at its first line', () => {

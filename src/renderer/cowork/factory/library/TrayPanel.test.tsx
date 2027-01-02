@@ -1,6 +1,6 @@
 import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   TRAY_OPEN_STATES,
   type TrayAnchor,
@@ -1917,7 +1917,8 @@ describe('Send', () => {
     });
 
     it.each([
-      ['newer', 'A newer version of this page waits, so nothing was sent. Merge it first, then send again.'],
+      ['clash', 'A newer version of this page clashes with your draft, so nothing was sent. Choose which text stays, then send again.'],
+      ['newer', 'A newer version of this page isn’t merged into your draft yet, so nothing was sent. Check the draft, then send again.'],
       ['failed', 'The page didn’t save, so nothing was sent. Save it, then send again.'],
     ] as const)('sends nothing when the save leaves %s, says so, and sends once the page is stored', async (save, words) => {
       sidecar({ notes: [RUNS] });
@@ -1935,15 +1936,18 @@ describe('Send', () => {
       expect(traySend).toHaveBeenCalledTimes(1);
     });
 
-    it('holds a Retry back with the reason on its row', async () => {
+    it.each([
+      ['clash', 'A newer version of this page clashes with your draft, so nothing was sent.'],
+      ['newer', 'A newer version of this page isn’t merged into your draft yet, so nothing was sent.'],
+    ] as const)('holds a Retry back with the reason on its row when the save leaves %s', async (save, words) => {
       sidecar({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'typed_not_sent' })] });
       await show();
       const panel = await openTray();
       fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
-      openEdit.left = { save: 'newer', stored: null };
+      openEdit.left = { save, stored: null };
       fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
       await settle();
-      expect(panel.getByRole('alert')).toHaveTextContent('A newer version of this page waits, so nothing was sent.');
+      expect(panel.getByRole('alert')).toHaveTextContent(words);
       expect(trayRetry).not.toHaveBeenCalled();
       expect(panel.getByRole('button', { name: 'Retry' })).toBeEnabled();
     });
@@ -5705,6 +5709,22 @@ describe('a Proposed send, whose writer ended', () => {
     expect(requestResume).not.toHaveBeenCalled();
     expect(traySend).not.toHaveBeenCalled();
     expectNotes(1);
+  });
+
+  it.each<[string, (panel: ReturnType<typeof tray>) => unknown]>([
+    ['Reopen Build', panel => fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }))],
+    ['Send to the coordinator', panel => pickMore('Send to the coordinator', rowOf(panel, 's1'))],
+  ])('holds %s back while the draft clashes with a newer version, with the reason on its row', async (_, press) => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    const posted = goRoute();
+    openEdit.left = { save: 'clash', stored: null };
+    onTestFinished(() => { openEdit.left = null; });
+    await press(panel);
+    expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent('A newer version of this page clashes with your draft, so nothing was sent.');
+    expect(posted).toEqual([]);
+    expect(trayReopen).not.toHaveBeenCalled();
+    expect(trayTransfer).not.toHaveBeenCalled();
+    expect(panel.getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
   });
 
   it.each(['go', 'launch'] as const)('keeps the coordinator available if the checkout disappears at %s', async (at) => {

@@ -147,7 +147,7 @@ describe('a reply while the page has an open edit', () => {
   });
 
   it.each([
-    [{ save: 'newer', stored: null }, 'page_newer'], [{ save: 'failed', stored: null }, 'page_unsaved'],
+    [{ save: 'clash', stored: null }, 'page_clash'], [{ save: 'newer', stored: null }, 'page_newer'], [{ save: 'failed', stored: null }, 'page_unsaved'],
     [{ save: 'saved', stored: { version: 4, body: 'The words are gone.\n' } }, 'rejected'],
   ] as const)('sends nothing when the save leaves %j', async (left, answer) => {
     vi.mocked(storeOpenPageEdit).mockResolvedValueOnce(left);

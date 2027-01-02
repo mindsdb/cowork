@@ -20,10 +20,10 @@ import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { DRAFT_PR, draftPrAsk, snapshot, workItem } from '../inbox/inboxFixtures';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
 import type { SuggestedPick } from '../start/suggestedPick';
-import { saveOpenPageEdit } from '../library/PageEditor';
+import { hasOpenClash, saveOpenPageEdit } from '../library/PageEditor';
 import { StageLineContext, type StageLine } from './stageLine';
 
-vi.mock('../library/PageEditor', () => ({ saveOpenPageEdit: vi.fn(async () => true) }));
+vi.mock('../library/PageEditor', () => ({ hasOpenClash: vi.fn(() => false), saveOpenPageEdit: vi.fn(async () => true) }));
 
 const base: FactoryAsk = {
   ask_id: 'first', kind: 'permission', project_id: 'demo', session_id: 'start-12', agent_name: 'Start work',
@@ -2841,12 +2841,16 @@ describe('a sign-off that says what it leads to', () => {
 
   describe('with an edit of the User story in the window', () => {
     const UNSAVED = 'Your edit of the User story isn’t saved, so Cowork sent nothing. Open the User story to see why, then try again.';
+    const CLASHES = 'A newer version of the User story clashes with your edit, so Cowork sent nothing. Open the User story and choose which text stays, then try again.';
     const NOTED = { id: '12', work_kind: 'small_fix', notes_page_id: 'story-12' } as const;
     const noted = (asks: FactoryAsk[], close: LifecycleActions['close'] = vi.fn(() => true)) =>
       <InboxSnapshotProvider value={snapshot({ work_items: [workItem(12, NOTED)] })}>
         <WorkItemActionsProvider value={{ close }}>{asksOf(asks)}</WorkItemActionsProvider>
       </InboxSnapshotProvider>;
-    afterEach(() => { vi.mocked(saveOpenPageEdit).mockReset(); });
+    afterEach(() => {
+      vi.mocked(saveOpenPageEdit).mockReset();
+      vi.mocked(hasOpenClash).mockReset();
+    });
 
     it.each([['Sign off', 'sign_off'], ['Stop here', 'stop_here']] as const)('saves it before %s goes', async (_label, decision) => {
       let saved!: (landed: boolean) => void;
@@ -2854,8 +2858,7 @@ describe('a sign-off that says what it leads to', () => {
       render(noted([signOff('start_work')]));
       if (decision === 'sign_off') await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
       else await stopHere();
-      /* The signed plan replaces the page's text, so the edit may replace a newer version on its way to Versions. */
-      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12', { overNewer: true });
+      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12');
       expect(onAnswer).not.toHaveBeenCalled();
       /* The buttons wait with it, so a second click sends nothing. */
       expect(screen.getByRole('button', { name: 'Start build' })).toBeDisabled();
@@ -2884,7 +2887,7 @@ describe('a sign-off that says what it leads to', () => {
         start().focus();
         await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
       }
-      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12', { overNewer: true });
+      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12');
       expect(onAnswer).not.toHaveBeenCalled();
       expect(start()).toBeDisabled();
       await act(async () => saved(true));
@@ -2893,16 +2896,20 @@ describe('a sign-off that says what it leads to', () => {
       end.remove();
     });
 
-    it.each([['Sign off', 'sign_off'], ['Stop here', 'stop_here']] as const)(
-      'sends no %s, closes nothing and starts no agent while the edit can’t save, and saves it and sends the next click', async (_label, decision) => {
+    it.each([
+      ['Sign off', 'can’t save', 'sign_off', UNSAVED], ['Stop here', 'can’t save', 'stop_here', UNSAVED],
+      ['Sign off', 'clashes with a newer version', 'sign_off', CLASHES], ['Stop here', 'clashes with a newer version', 'stop_here', CLASHES],
+    ] as const)(
+      'sends no %s, closes nothing and starts no agent while the edit %s, and saves it and sends the next click', async (_label, _why, decision, words) => {
         const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
         const drop = vi.spyOn(signOffStarts, 'dropSignOffStart');
         const close = vi.fn<LifecycleActions['close']>(() => true);
         vi.mocked(saveOpenPageEdit).mockResolvedValueOnce(false);
+        vi.mocked(hasOpenClash).mockImplementation(pageId => pageId === 'story-12' && words === CLASHES);
         render(noted([signOff('start_work')], close));
         if (decision === 'sign_off') await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
         else await stopHere();
-        expect(await screen.findByRole('alert')).toHaveTextContent(UNSAVED);
+        expect(await screen.findByRole('alert')).toHaveTextContent(words);
         expect(onAnswer).not.toHaveBeenCalled();
         expect(close).not.toHaveBeenCalled();
         /* The start the click recorded goes with the Sign off that never went. */
@@ -2930,8 +2937,7 @@ describe('a sign-off that says what it leads to', () => {
       onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null, null, 'linear_changed'));
       const view = render(noted([ticketAsk('Keep retries bounded.', 2)]));
       await create();
-      /* The ticket takes the page's text, so an edit beside a newer version waits for its merge. */
-      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12', { overNewer: false });
+      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12');
       expect(onAnswer).not.toHaveBeenCalled();
       expect(screen.getByRole('button', { name: 'Create the ticket' })).toBeDisabled();
       await act(async () => saved(true));
@@ -2947,7 +2953,10 @@ describe('a sign-off that says what it leads to', () => {
       expect(onAnswer).toHaveBeenCalledTimes(2);
     });
 
-    it('creates no ticket while the edit can’t save, keeps the keyboard on the card, and saves it and creates on the next click', async () => {
+    it.each([
+      ['can’t save', UNSAVED], ['clashes with a newer version', CLASHES],
+    ])('creates no ticket while the edit %s, keeps the keyboard on the card, and saves it and creates on the next click', async (_why, words) => {
+      vi.mocked(hasOpenClash).mockReturnValue(words === CLASHES);
       /* A browser drops the focus of a button it disables. happy-dom keeps it, so the save drops it here. */
       vi.mocked(saveOpenPageEdit).mockImplementationOnce(async () => {
         (document.activeElement as HTMLElement).blur();
@@ -2955,7 +2964,7 @@ describe('a sign-off that says what it leads to', () => {
       });
       render(noted([ticketAsk('Keep retries bounded.', 2)]));
       await create();
-      expect(await screen.findByRole('alert')).toHaveTextContent(UNSAVED);
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
       expect(onAnswer).not.toHaveBeenCalled();
       expect(screen.getByRole('article')).toHaveFocus();
       await create();

@@ -172,6 +172,7 @@
     },
     "signOffStarts": "Dai il benestare a {agent} e avvia {next}",
     "replacesEdit": "La user story è cambiata mentre {agent} lavorava. Se dai il benestare, il piano la sostituisce, e quella versione resta in Versioni.",
+    "storyClash": "Una versione più recente della user story è in conflitto con la tua modifica, quindi Cowork non ha inviato nulla. Apri la user story e scegli quale testo tenere, poi riprova.",
     "storyUnsaved": "La tua modifica alla user story non è salvata, quindi Cowork non ha inviato nulla. Apri la user story per vedere il motivo, poi riprova.",
     "nextPicks": "Scelte per {agent}: {picks}",
     "nextPicksTitle": "Scelte per {agent}",
@@ -296,6 +297,8 @@
     },
     "todo": {
       "noteUnreadable": "Impossibile leggere la nota di questo elemento da fare. Riprova.",
+      "noteClash": "Una versione più recente della nota di questo elemento da fare è in conflitto con la tua modifica, quindi non è stato avviato nulla. Scegli quale testo tenere, poi fai clic su Avvia.",
+      "noteUnsaved": "La tua modifica alla nota di questo elemento da fare non è salvata, quindi non è stato avviato nulla. Controlla la nota per vedere il motivo, poi fai clic su Avvia.",
       "modeChanged": "La modalità di questo elemento da fare è cambiata dopo che la pagina l’ha mostrata, quindi non è stato avviato nulla. Controlla la modalità, poi fai clic su Avvia."
     },
     "editInSkills": "Modifica in Competenze",
@@ -1602,7 +1605,8 @@
       "coordinator": "Il coordinatore non si è avviato, quindi le tue note restano nel vassoio. Apri la pagina del coordinatore per avviarlo.",
       "coordinatorStarting": "Il coordinatore si sta ancora avviando, quindi le tue note restano nel vassoio. Invia di nuovo appena è pronto.",
       "coordinatorReplacing": "Il coordinatore è in fase di sostituzione, quindi le tue note restano nel vassoio. Completa la sostituzione nella pagina del coordinatore, poi invia di nuovo.",
-      "pageNewer": "È in attesa una versione più recente di questa pagina, quindi non è stato inviato nulla. Uniscila prima, poi invia di nuovo.",
+      "pageClash": "Una versione più recente di questa pagina è in conflitto con la tua bozza, quindi non è stato inviato nulla. Scegli quale testo tenere, poi invia di nuovo.",
+      "pageNewer": "Una versione più recente di questa pagina non è ancora unita alla tua bozza, quindi non è stato inviato nulla. Controlla la bozza, poi invia di nuovo.",
       "pageUnsaved": "La pagina non è stata salvata, quindi non è stato inviato nulla. Salvala, poi invia di nuovo.",
       "wordsChanged": "Le parole di queste note sono cambiate nella pagina, quindi non è stato inviato nulla."
     },
@@ -1733,7 +1737,8 @@
       "todo": "Da fare"
     },
     "draft": {
-      "newer": "È in attesa una versione più recente di questa pagina. Uniscila prima, poi riprova.",
+      "clash": "Una versione più recente di questa pagina è in conflitto con la tua bozza, quindi non è stato aggiunto nulla. Scegli quale testo tenere, poi riprova.",
+      "newer": "Una versione più recente di questa pagina non è ancora unita alla tua bozza, quindi non è stato aggiunto nulla. Controlla la bozza, poi riprova.",
       "failed": "La pagina non è stata salvata, quindi non è stato aggiunto nulla. Riprova."
     }
   },

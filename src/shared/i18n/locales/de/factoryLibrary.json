@@ -38,7 +38,7 @@
     "name": "Linear: {state}",
     "named": "Linear: {state} · {title}",
     "syncedTip": "Synchronisiert: {time}",
-    "outdatedTip": "In Linear gibt es eine neuere Version. Speichern Sie, um Ihre daneben zu behalten.",
+    "outdatedTip": "In Linear gibt es eine neuere Version, die noch nicht in Ihrem Entwurf ist.",
     "offTip": "Die Synchronisierung ist aus",
     "pageChanged": "Die Seite wurde geändert, nachdem Sie das Hochladen genehmigt hatten.",
     "clickToRetry": "{reason} Klicken Sie, um es erneut zu versuchen.",
@@ -240,11 +240,11 @@
     "quietSaved": "Gespeichert",
     "quietSaving": "Wird gespeichert…",
     "waitForMerge": "Nicht gespeichert: Eine neuere Version ist verfügbar",
+    "waitsOnClash": "Nicht gespeichert: Ein Konflikt ist offen",
     "viewMarkdown": "Markdown anzeigen",
     "loadingEditor": "Editor wird geladen…",
     "editorLabel": "Markdown",
     "hint": "Sie bearbeiten „{title}“. Drücken Sie Esc und dann Tab, um den Editor zu verlassen.",
-    "saved": "Gespeichert, Version {version}",
     "notSaved": "Nicht gespeichert: {reason}",
     "restored": "Nicht gespeicherter Entwurf wiederhergestellt ({time}).",
     "discard": "Verwerfen",
@@ -311,31 +311,56 @@
       "page_file_unreadable": "Cowork kann die Datei der Seite nicht lesen",
       "page_file_too_large": "die Datei der Seite ist zu groß",
       "page_file_link": "die Datei der Seite ist ein symbolischer Link",
-      "user_story_signed": "dieser Text enthält den von Ihnen freigegebenen Plan nicht. Führen Sie die neuere Version zusammen, um ihn zu speichern",
+      "user_story_signed": "dieser Text enthält den von Ihnen freigegebenen Plan nicht",
       "not_found": "die Seite existiert nicht mehr",
       "invalid": "die Bibliothek hat den Text abgelehnt",
       "outdated": "die Bibliothek ist älter als dieses Fenster und kann keine Änderungen speichern",
       "unknown": "etwas ist schiefgelaufen"
     },
     "newer": {
-      "session": "{writer} hat Version {version} gespeichert, während Sie die Seite bearbeitet haben.",
-      "external": "Eine Bearbeitung außerhalb von Cowork hat Version {version} gespeichert, während Sie die Seite bearbeitet haben.",
-      "externalSuspected": "Eine Bearbeitung außerhalb von Cowork, möglicherweise von {writer}, hat Version {version} gespeichert, während Sie die Seite bearbeitet haben.",
-      "user": "Sie haben Version {version} gespeichert, während Sie die Seite bearbeitet haben.",
       "showDiff": "Unterschiede anzeigen",
-      "merge": "Zusammenführen",
-      "mergeFailed": "Die Versionen zum Zusammenführen konnten nicht geladen werden. Versuchen Sie es erneut.",
-      "withFailure": "{saved} {failure}"
+      "mergeFailed": "Die Versionen zum Zusammenführen konnten nicht geladen werden. Versuchen Sie es erneut."
     },
     "clash": {
-      "session": "Zusammenführen angehalten: Sie und {writer} haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
-      "external": "Zusammenführen angehalten: Sie und eine Bearbeitung außerhalb von Cowork haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
-      "user": "Zusammenführen angehalten: Ihr Entwurf und eine andere Speicherung von Ihnen haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
+      "opened": "Eine neuere Version hat einen Absatz geändert, den Sie auch geändert haben. Die Seite wird erst gespeichert, wenn Sie wählen, welcher Text bleibt.",
+      "openedMore": "Eine neuere Version hat einen weiteren Absatz geändert, den Sie auch geändert haben. {count, plural, one {# Konflikt ist} other {# Konflikte sind}} offen.",
+      "left": "{count, plural, one {Noch # Konflikt ist} other {Noch # Konflikte sind}} offen. Die Seite wird erst gespeichert, wenn Sie wählen, welcher Text bleibt.",
+      "session": "Sie und {writer} haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
+      "external": "Sie und eine Bearbeitung außerhalb von Cowork haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
+      "user": "Ihr Entwurf und eine andere Speicherung von Ihnen haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
       "back": "Zurück zum Entwurf",
-      "copyFirst": "Kopieren Sie zuerst, was Sie behalten möchten: „Verwerfen“ löscht Ihren Entwurf und öffnet die neueste Version.",
       "yourDraft": "Ihr Entwurf",
       "mark": "Konflikt:"
     }
+  },
+  "join": {
+    "saved": {
+      "session": "{writer} hat Version {version} gespeichert, während Sie geschrieben haben.",
+      "external": "Eine Bearbeitung außerhalb von Cowork hat Version {version} gespeichert, während Sie geschrieben haben.",
+      "externalSuspected": "Eine Bearbeitung außerhalb von Cowork, möglicherweise von {writer}, hat Version {version} gespeichert, während Sie geschrieben haben.",
+      "user": "Sie haben außerdem Version {version} gespeichert."
+    },
+    "line": "{saved} {clash}",
+    "clash": {
+      "sections": "{count, plural, one {Die Änderung an {sections} wurde mit Ihrem Text zusammengeführt, und die Änderung an diesem Absatz steht im Konflikt mit Ihrer.} other {Die Änderungen an {sections} wurden mit Ihrem Text zusammengeführt, und die Änderung an diesem Absatz steht im Konflikt mit Ihrer.}}",
+      "some": "Die anderen Änderungen wurden mit Ihrem Text zusammengeführt, und die Änderung an diesem Absatz steht im Konflikt mit Ihrer.",
+      "none": "Die Änderung an diesem Absatz steht im Konflikt mit Ihrer."
+    },
+    "yours": "Ihr Text · nicht gespeichert",
+    "showDiff": "Unterschiede anzeigen",
+    "keep": "Ihren Text behalten",
+    "use": {
+      "session": "Version von {writer} übernehmen",
+      "external": "Externe Bearbeitung übernehmen",
+      "user": "Version {version} übernehmen"
+    },
+    "removed": {
+      "session": "{writer} hat dies entfernt",
+      "external": "Die externe Bearbeitung hat dies entfernt",
+      "user": "Version {version} hat dies entfernt",
+      "you": "Sie haben dies entfernt"
+    },
+    "changed": "{who}, {when}:"
   },
   "imagePage": {
     "changed": "Geändert: {date}",

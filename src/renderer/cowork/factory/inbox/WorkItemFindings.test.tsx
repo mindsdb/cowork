@@ -279,11 +279,11 @@ it.each<[string, number, PageVersionDetail['actor'], string]>([
   /* A restored draft holds a change from the start, so the edit needs no typing. */
   movePageDraft({ pageId: shared.page_id, baseVersion: 1, text: 'My change.', separator: '\n', bom: false, savedAt: NOW });
   const view = render(<>{card}<PageEditSession page={{ ...shared, version: 1, body_markdown: markdown, file_state: 'ok' }}
-    headVersion={1} agent={null} writerSessionId={null} connected={false} onFinished={() => {}}>{() => null}</PageEditSession></>);
+    headVersion={1} agent={null} writerSessionId={null} connected={false} savesRestoredDraft onFinished={() => {}}>{() => null}</PageEditSession></>);
   await screen.findByText(/^Last changed by/);
   const state = await syncState(word);
   if (word === 'Outdated') {
-    expect(state).toHaveAccessibleDescription('Linear has a newer version. Save to keep yours beside it.');
+    expect(state).toHaveAccessibleDescription('Linear has a newer version that isn’t in your draft yet.');
   }
   view.rerender(<>{card}</>);
   expect(await syncState('Synced')).toBeVisible();

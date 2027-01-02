@@ -4,7 +4,9 @@ import { EditorState } from '@codemirror/state';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/skillsStore', () => ({ useSkillNames: () => new Set(['kickoff']) }));
+vi.mock('micromark-util-decode-string', { spy: true });
 
+import { decodeString } from 'micromark-util-decode-string';
 import { PREVIEW_FIXTURES } from '../../components/markdown/livePreview/fixtures';
 import { splitFileText, wellFormed } from '../../components/markdown/markdownEditorText';
 import { anchorFromRange, readRenderedSegments, resolveAnchor, type RenderedText } from './anchorResolver';
@@ -67,6 +69,14 @@ describe('readRenderedSource', () => {
     const read = readRenderedSource(text, { attachmentName: 'runs.csv' }).rendered;
     expect(read.text).toBe('See runs.csv and another.');
     expect(read).toEqual(readerText(text, 'runs.csv'));
+  });
+
+  it('reads each paragraph of a long page once, not again for each space between two blocks', () => {
+    const decoded = vi.mocked(decodeString);
+    decoded.mockClear();
+    const { text } = readRenderedSource('Bread &amp; butter.\n\n'.repeat(50)).rendered;
+    expect(text).toBe(Array(50).fill('Bread & butter.').join(' '));
+    expect(decoded).toHaveBeenCalledTimes(50);
   });
 });
 

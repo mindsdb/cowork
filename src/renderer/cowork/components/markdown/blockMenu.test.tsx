@@ -571,16 +571,18 @@ describe('closing the menu', () => {
     expect(rows()).toEqual(['Checklist', 'Table']);
   });
 
-  it.each<[string, (view: EditorView, editor: MarkdownEditorHandle) => void]>([
+  it.each<[string, (view: EditorView) => void]>([
     ['the caret moves into the filter', view => view.dispatch({ selection: { anchor: 8 } })],
     ['the caret leaves the line', view => view.dispatch({ selection: { anchor: 0 } })],
     ['a range is selected', view => view.dispatch({ selection: { anchor: 7, head: 10 } })],
     ['the "/" goes', view => view.dispatch({ changes: { from: 7, to: 10 }, userEvent: 'delete' })],
     ['a paste on the line', view => view.dispatch(view.state.replaceSelection('b'), { userEvent: 'input.paste' })],
     ['a change of the line that no one typed', view => view.dispatch({ changes: { from: 10, insert: 'b' }, selection: { anchor: 11 } })],
-    ['the whole text is replaced', (_view, editor) => editor.replaceText('Above\n\n/ta\n\nBelow')],
+    ['the whole text is replaced', view => view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'Above\n\n/ta\n\nBelow' }, selection: { anchor: 10 },
+    })],
   ])('closes when %s', (_what, change) => {
-    act(() => change(opened.view, opened.editor));
+    act(() => change(opened.view));
     expect(list()).toBeNull();
   });
 

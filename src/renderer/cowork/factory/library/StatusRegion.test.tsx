@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { StatusRegion, type ShownLines, type StatusLine } from './StatusRegion';
+import { StatusRegion, type ShownLines, type StatusLine, type TextPlace } from './StatusRegion';
 
 const RESTORED: StatusLine = { key: 'restored', line: <p>Unsaved draft restored.</p> };
 const NEWER: StatusLine = { key: 'newer:6', line: <p>Build saved version 6 while you were editing.</p> };
@@ -108,4 +108,36 @@ it('lays its lines out in a box of their own when asked, inside the region', asy
   expect(box.className).toBe('grid gap-2');
   expect(box.parentElement).toBe(screen.getByRole('status'));
   expect(box).toHaveTextContent('Unsaved draft restored.Build saved version 6 while you were editing.');
+});
+
+/* What the region said to the places it was given, and how many lines the
+   page showed then. */
+function heldPlaces() {
+  const calls: string[] = [];
+  const lines = () => document.querySelectorAll('p').length;
+  const place = (name: string): TextPlace => ({
+    note: () => { calls.push(`${name} noted under ${lines()}`); },
+    putBack: () => { calls.push(`${name} back under ${lines()}`); },
+  });
+  return { calls, place };
+}
+
+it('notes the place of the text under it before a line comes or goes, and puts the text back right after', () => {
+  const nextFrame = heldFrames();
+  const { calls, place } = heldPlaces();
+  const first = place('first');
+  const view = render(<StatusRegion lines={[]} place={first} />);
+  view.rerender(<StatusRegion lines={[RESTORED]} place={first} />);
+  expect(calls).toEqual([]);
+  nextFrame();
+  nextFrame();
+  expect(calls).toEqual(['first noted under 0', 'first back under 1']);
+
+  /* A render that changes no line leaves the text alone. */
+  view.rerender(<StatusRegion lines={[{ ...RESTORED }]} place={first} />);
+  expect(calls).toHaveLength(2);
+
+  /* The place that stood before the change is the one to note. */
+  view.rerender(<StatusRegion lines={[]} place={place('second')} />);
+  expect(calls.slice(2)).toEqual(['first noted under 1', 'second back under 0']);
 });

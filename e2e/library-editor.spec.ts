@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import type { PageVersionDetail } from '../src/renderer/cowork/factory/library/pages';
 import enLibrary from '../src/shared/i18n/locales/en/factoryLibrary.json';
 import frLibrary from '../src/shared/i18n/locales/fr/factoryLibrary.json';
@@ -8,40 +8,33 @@ import enShell from '../src/shared/i18n/locales/en/shell.json';
 import frShell from '../src/shared/i18n/locales/fr/shell.json';
 import deShell from '../src/shared/i18n/locales/de/shell.json';
 import jaShell from '../src/shared/i18n/locales/ja/shell.json';
+import { box, button, editorBox, nextFrames } from './helpers/library-page';
 
 /* happy-dom runs no CodeMirror input and lays nothing out, so whether the
    Library page's editor takes typed keys, saves the file's exact bytes on
-   Cmd-S, and offers a version someone else saved while the user edits, needs
-   a real browser and the real LibraryPage. editor-pages.ts answers the
-   page's routes as the sidecar does and puts the hooks these tests call on
-   `window`. Its page drops focus from a button a mouse clicks a frame later,
-   as the app's shell does, so a click here leaves focus where it leaves it
-   in the app. */
+   Cmd-S, and takes in a version someone else saved while the user edits,
+   needs a real browser and the real LibraryPage. library-follow.spec.ts
+   holds what stays in place on screen as such a version comes in.
+   editor-pages.ts answers the page's routes as the sidecar does and puts the
+   hooks these tests call on `window`. Its page drops focus from a button a
+   mouse clicks a frame later, as the app's shell does, so a click here leaves
+   focus where it leaves it in the app. */
 
-/* Where the window keeps Clock test's draft while it builds on version 5. */
-const DRAFT_KEY = 'cowork:library-page-draft:page-clock:5';
+/* Where the window keeps Clock test's draft, by the version it builds on. */
+const DRAFT_KEY = 'cowork:library-page-draft:page-clock:';
 
-const editorBox = (page: Page) => page.getByRole('textbox', { name: 'Markdown', exact: true });
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const titleRow = (page: Page) => page.locator('.library-page-title');
 const savedMark = (page: Page) => titleRow(page).getByText('Saved', { exact: true });
 const savingMark = (page: Page) => titleRow(page).getByText('Saving…', { exact: true });
 const firstLine = (page: Page) => editorBox(page).locator('.cm-line').first();
-const storedDraft = (page: Page) => page.evaluate(key => localStorage.getItem(key), DRAFT_KEY);
+const storedDraft = (page: Page, version = 5) => page.evaluate(key => localStorage.getItem(key), DRAFT_KEY + version);
 const postedBases = (page: Page) => page.evaluate(() => window.posts.map(post => post.base_version));
 /* The editor's text as its document holds it: live preview hides marks and
    draws blocks, so the DOM's text is no longer the source. */
 const editorText = (page: Page) => page.evaluate(() => window.editorText());
 
-async function box(locator: Locator) {
-  const found = await locator.boundingBox();
-  if (!found) throw new Error('The element has no layout box');
-  return found;
-}
-
-/* Waits two frames, past the shell's blur of the button a click pressed. */
-const afterShellBlur = (page: Page) =>
-  page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+/* The shell blurs the button that a click pressed a frame later. */
+const afterShellBlur = nextFrames;
 
 /* Whether the page took each Cmd-S the test pressed: its handler prevents
    the key's default. */
@@ -105,6 +98,23 @@ async function edit(page: Page, path: string) {
   await expect(editorBox(page)).not.toBeFocused();
   await editorBox(page).focus();
   await expect(editorBox(page)).toBeFocused();
+}
+
+/* The clash between Clock test's last paragraph and Build's change of it. */
+const clashLine = (page: Page) => editorBox(page).locator('.library-clash-line');
+const YOUR_SENTENCE = ' Then log it every hour.';
+const BUILD_SENTENCE = ' Checked again on the build host.';
+
+/* Types a sentence at the end of Clock test's last paragraph, where Build's
+   next version adds one of its own, so the two clash. */
+async function openClash(page: Page) {
+  await edit(page, '/?editor=findings');
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('End');
+  await page.keyboard.type(YOUR_SENTENCE);
+  await page.evaluate(() => window.agentSaves());
+  await expect(clashLine(page)).toHaveCount(1);
 }
 
 /* Keep the same stored versions and images while reopening the last version
@@ -279,26 +289,28 @@ test('an untouched page follows a newer version without taking focus or saving i
   await page.evaluate(() => window.agentSaves());
   await expect(editorBox(page)).toContainText('Checked again on the build host.');
   await expect(editorBox(page)).not.toBeFocused();
-  await expect(button(page, 'Merge')).toHaveCount(0);
+  await expect(clashLine(page)).toHaveCount(0);
   expect(await postedBases(page)).toEqual([]);
 });
 
-test('a newer version keeps a local edit out of automatic saves while idle and when leaving', async ({ page }) => {
+test('a clash holds the edit out of every save: after a pause, on Cmd-S and when leaving', async ({ page }) => {
   await page.clock.install();
-  await edit(page, '/?editor=findings');
-  await page.keyboard.type('Waiting for a merge. ');
-  const draft = await editorText(page);
-  await page.evaluate(() => window.agentSaves());
-  await expect(button(page, 'Merge')).toBeVisible();
-  await expect(titleRow(page)).toContainText(enLibrary.edit.waitForMerge);
+  await openClash(page);
+  await expect(titleRow(page)).toContainText(enLibrary.edit.waitsOnClash);
+  /* Each wait is longer than the 1.5 s that an edit waits before it saves. */
   await page.clock.fastForward(2_000);
-  expect(await editorText(page)).toBe(draft);
+  await page.keyboard.type(' And on Sunday.');
+  await page.clock.fastForward(2_000);
+  await page.keyboard.press('ControlOrMeta+s');
+  await page.clock.fastForward(2_000);
+  await expect(clashLine(page)).toHaveCount(1);
+  await expect(titleRow(page)).toContainText(enLibrary.edit.waitsOnClash);
   expect(await postedBases(page)).toEqual([]);
   await page.evaluate(() => window.closePage());
   await expect(editorBox(page)).toHaveCount(0);
   await page.clock.fastForward(2_000);
   expect(await postedBases(page)).toEqual([]);
-  expect(await storedDraft(page)).toContain('Waiting for a merge.');
+  expect(await storedDraft(page, 6)).toContain('Then log it every hour. And on Sunday.');
 });
 
 test('Retry sends the unconfirmed edit again with its original id and clears the local draft on success', async ({ page }) => {
@@ -424,57 +436,72 @@ test('h, n, ] and Shift-C typed in the editor go into the text and open nothing'
   await expect(page.getByRole('menu')).toHaveCount(0);
 });
 
-test('a version Build saves while you edit offers its diff, merges into the draft, and the draft saves on it', async ({ page }) => {
+test('a version Build saves while you type joins the text by itself, and Cmd-Z takes back your typing alone', async ({ page }) => {
   await edit(page, '/?editor=findings');
   await page.keyboard.press('ControlOrMeta+Home');
-  await page.keyboard.type('A note from you.');
-  await page.keyboard.press('Enter');
+  const top = (await box(firstLine(page))).y;
+  await page.keyboard.type('A note');
   await page.evaluate(() => window.agentSaves());
-  const line = page.getByText('Build saved version 6 while you were editing.', { exact: true });
-  await expect(line).toBeVisible();
-  await expect(button(page, 'Merge')).toBeVisible();
-  const warning = await box(page.getByRole('status').filter({ has: line }));
-  const column = await box(page.locator('.library-page-edit'));
-  expect(warning.y - column.y).toBe(14);
-  expect(warning.width).toBe(column.width);
-  expect((await box(firstLine(page))).y - warning.y - warning.height).toBe(12);
+  await page.keyboard.type(' from you. ');
+  await expect.poll(() => editorText(page)).toContain('watch the drift for a day.' + BUILD_SENTENCE);
+  await expect(firstLine(page)).toHaveText('A note from you. # Clock test');
+  expect(await page.evaluate(() => window.editorCaret())).toEqual({ line: 1, column: 'A note from you. '.length });
+  /* No line over the text names the version, so the text stays where it is. */
+  expect((await box(firstLine(page))).y).toBe(top);
+  await expect(clashLine(page)).toHaveCount(0);
 
-  await button(page, 'Show diff').click();
-  const ours = page.getByRole('heading', { name: 'Version 5 · you', exact: true });
-  const theirs = page.getByRole('heading', { name: 'Version 6 · Build', exact: true });
-  await expect(ours).toBeVisible();
-  await expect(theirs).toBeVisible();
-  const [left, right] = [await box(ours), await box(theirs)];
-  expect(right.x).toBeGreaterThanOrEqual(left.x + left.width - 1);
-  expect(Math.abs(right.y - left.y)).toBeLessThanOrEqual(1);
-  await expect(editorBox(page)).toBeHidden();
-
-  await button(page, 'Merge').click();
-  const editor = editorBox(page);
-  await expect(editor).toBeFocused();
-  await expect(firstLine(page)).toHaveText('A note from you.');
-  await expect(editor).toContainText('Set the poll interval to 64 s and watch the drift for a day. Checked again on the build host.');
-  await expect(line).toBeHidden();
+  /* The second Cmd-Z has nothing of the user's left to take back. */
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  const joined = await editorText(page);
+  expect(joined).toMatch(/^# Clock test\n/);
+  expect(joined).toContain(BUILD_SENTENCE);
+  await page.keyboard.type('Typed again. ');
   await page.keyboard.press('ControlOrMeta+s');
+  await expect.poll(() => page.evaluate(() => window.posts.at(-1)?.body_markdown)).toBe('Typed again. ' + joined);
+  expect((await postedBases(page))[0]).toBe(6);
+});
+
+test('a save that raced Build takes Build\'s version in, and one more save holds both', async ({ page }) => {
+  await edit(page, '/?editor=findings');
+  await page.evaluate(() => window.holdNextSave());
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.type('A note from you. ');
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect.poll(() => postedBases(page)).toEqual([5]);
+  await page.evaluate(() => {
+    window.agentSaves();
+    window.releaseSave();
+  });
+  await expect.poll(() => postedBases(page)).toEqual([5, 7]);
   await expect(savedMark(page)).toBeVisible();
-  expect(await postedBases(page)).toEqual([6]);
+  const text = await editorText(page);
+  expect(text).toMatch(/^A note from you\. # Clock test\n/);
+  expect(text).toContain(BUILD_SENTENCE);
+  expect(await page.evaluate(() => window.posts[1].body_markdown)).toBe(text);
 });
 
 /* Chromium updates its accessibility tree once a frame, as the frame renders,
    so a line a screen reader reads as news arrives in a region that a frame
    already rendered empty. The region asks for two frames after it mounts and
-   then shows the line: the first renders it empty. */
+   then shows the line: the first renders it empty. The race line shows over
+   the reader, which takes the editor's place, region and all, once the file
+   takes no more saves. */
 test('a save that raced Build renders its status region empty in a frame before the race line arrives', async ({ page }) => {
   await edit(page, '/?editor=findings');
-  await page.keyboard.press('ControlOrMeta+Home');
-  await page.keyboard.type('A note from you.');
-  await page.evaluate(() => window.agentSaves());
-  await expect(page.getByText('Build saved version 6 while you were editing.', { exact: true })).toBeVisible();
-  await watchStatusRegions(page);
-  await afterShellBlur(page);
+  await page.evaluate(() => window.holdNextSave());
+  await page.keyboard.type('A note from you. ');
   await page.keyboard.press('ControlOrMeta+s');
+  await expect.poll(() => postedBases(page)).toEqual([5]);
+  await watchStatusRegions(page);
+  await page.evaluate(() => {
+    window.agentSaves();
+    window.makeReadOnly();
+    window.releaseSave();
+  });
   const region = await page.getByRole('status').filter({ hasText: '2 versions were saved at once, 6 and 7. Both are kept.' })
     .elementHandle();
+  await expect(page.locator('.library-reader')).toBeVisible();
   const logged = await region!.evaluate(element => {
     const entry = (window as unknown as StatusProbe).statusLog.find(found => found.region === element);
     return entry && { mounted: entry.mounted, empty: entry.empty, filled: entry.filled };
@@ -484,65 +511,82 @@ test('a save that raced Build renders its status region empty in a frame before 
   expect(logged!.filled).toBeGreaterThanOrEqual(logged!.mounted + 2);
 });
 
-test('Merge stops on a clash with Build and marks it, and the draft then saves on its own base beside Build\'s version', async ({ page }) => {
-  await edit(page, '/?editor=findings');
-  await page.keyboard.press('ControlOrMeta+End');
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('End');
-  await page.keyboard.type(' Then log it every hour.');
-  await page.evaluate(() => window.agentSaves());
-  await button(page, 'Merge').click();
-
-  await expect(page.getByRole('alert')).toContainText('Merge stopped: you and Build changed the same lines. Each clash is marked.');
-  await expect(page.getByRole('heading', { name: 'Your draft', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Version 6 · Build', exact: true })).toBeVisible();
-  const draftClash = page.locator('.cm-merge-a .cm-clashLine');
-  const theirClash = page.locator('.cm-merge-b .cm-clashLine');
-  await expect(draftClash).toBeVisible();
-  await expect(draftClash).toContainText('watch the drift for a day. Then log it every hour.');
-  await expect(theirClash).toBeVisible();
-  await expect(theirClash).toContainText('watch the drift for a day. Checked again on the build host.');
-
-  await button(page, 'Back to the draft').click();
-  const editor = editorBox(page);
-  await expect(editor).toBeFocused();
-  await expect(editor).toContainText('Set the poll interval to 64 s and watch the drift for a day. Then log it every hour.');
-  await expect(editor).not.toContainText('Checked again on the build host.');
-  await page.keyboard.press('ControlOrMeta+s');
-  await expect(savedMark(page)).toBeVisible();
-  await expect(page.getByText('2 versions were saved at once, 6 and 7. Both are kept.', { exact: true })).toBeVisible();
-  expect(await postedBases(page)).toEqual([5]);
+test('a clash shows both paragraphs side by side in the text, under a line that says who saved what', async ({ page }) => {
+  await openClash(page);
+  await expect(clashLine(page)).toContainText(
+    'Build saved version 6 while you were typing. Its change to this paragraph clashes with yours.');
+  const ours = page.getByRole('group', { name: 'Your text · not saved', exact: true });
+  const theirs = page.getByRole('group', { name: 'Version 6 · Build', exact: true });
+  await expect(ours.locator('.library-clash__yours')).toHaveText('Set the poll interval to 64 s and watch the drift for a day.' + YOUR_SENTENCE);
+  await expect(theirs).toContainText('Set the poll interval to 64 s and watch the drift for a day.' + BUILD_SENTENCE);
+  const [line, left, right] = [await box(clashLine(page)), await box(ours.locator('.library-clash__yours')), await box(theirs)];
+  expect(left.y).toBeGreaterThan(line.y + line.height);
+  expect(right.y).toBeGreaterThan(line.y + line.height);
+  expect(right.x).toBeGreaterThanOrEqual(left.x + left.width - 1);
+  expect(right.y).toBeLessThan(left.y + left.height);
+  expect(left.y).toBeLessThan(right.y + right.height);
 });
 
-test('Merge that stops on a clash hands focus to Back to the draft, so Cmd-S with no other click saves the draft beside Build\'s version', async ({ page }) => {
-  await edit(page, '/?editor=findings');
-  await page.keyboard.press('ControlOrMeta+End');
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('End');
-  await page.keyboard.type(' Then log it every hour.');
-  await page.evaluate(() => window.agentSaves());
-  await button(page, 'Merge').click();
+/* The shell drops focus from a button that a mouse clicked, a frame later. */
+for (const { name, kept, dropped } of [
+  { name: 'Keep yours', kept: YOUR_SENTENCE, dropped: BUILD_SENTENCE },
+  { name: 'Use Build’s', kept: BUILD_SENTENCE, dropped: YOUR_SENTENCE },
+]) {
+  test(`${name} closes the clash and gives the text the focus, so the next keys land there and one save goes out`, async ({ page }) => {
+    await openClash(page);
+    await button(page, name).click();
+    await expect(clashLine(page)).toHaveCount(0);
+    await afterShellBlur(page);
+    await expect(editorBox(page)).toBeFocused();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Typed on.');
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(savedMark(page)).toBeVisible();
+    const text = await editorText(page);
+    expect(text).toContain('watch the drift for a day.' + kept + ' Typed on.\n');
+    expect(text).not.toContain(dropped);
+    const posts = await page.evaluate(() => window.posts);
+    expect(posts.map(post => post.base_version)).toEqual([6]);
+    expect(posts[0].body_markdown).toBe(text);
+  });
+}
 
-  const stopped = 'Merge stopped: you and Build changed the same lines. Each clash is marked.';
-  await expect(page.getByRole('alert')).toContainText(stopped);
+test('Show diff puts both versions side by side and hands focus to Back to the draft, which brings the clash and the caret back', async ({ page }) => {
+  await openClash(page);
+  const caret = await page.evaluate(() => window.editorCaret());
+  await button(page, 'Show diff').click();
+  const [left, right] = [
+    await box(page.getByRole('heading', { name: 'Your draft', exact: true })),
+    await box(page.getByRole('heading', { name: 'Version 6 · Build', exact: true })),
+  ];
+  expect(right.x).toBeGreaterThanOrEqual(left.x + left.width - 1);
+  expect(Math.abs(right.y - left.y)).toBeLessThanOrEqual(1);
+  await expect(editorBox(page)).toBeHidden();
+  await expect(page.locator('.cm-merge-a .cm-clashLine')).toContainText('watch the drift for a day.' + YOUR_SENTENCE);
+  await expect(page.locator('.cm-merge-b .cm-clashLine')).toContainText('watch the drift for a day.' + BUILD_SENTENCE);
+
+  /* Focus enters the region that the diff's line names. */
   await afterShellBlur(page);
-  /* Focus enters the region the stopped line names. */
-  await expect(page.getByRole('region', { name: stopped, exact: true })
+  await expect(page.getByRole('region', { name: 'You and Build changed the same lines. Each clash is marked.', exact: true })
     .getByRole('button', { name: 'Back to the draft', exact: true })).toBeFocused();
+  await watchSaveKeys(page);
   await page.keyboard.press('ControlOrMeta+s');
-  await expect(savedMark(page)).toBeVisible();
-  await expect(page.getByText('2 versions were saved at once, 6 and 7. Both are kept.', { exact: true })).toBeVisible();
-  expect(await postedBases(page)).toEqual([5]);
+  await expect.poll(() => saveKeysTaken(page)).toEqual([true]);
+  await page.keyboard.press('Enter');
+  await expect(editorBox(page)).toBeFocused();
+  await expect(clashLine(page)).toBeVisible();
+  expect(await page.evaluate(() => window.editorCaret())).toEqual(caret);
+  await page.keyboard.type(' Typed on.');
+  expect(await editorText(page)).toContain(YOUR_SENTENCE + ' Typed on.\n');
+  expect(await postedBases(page)).toEqual([]);
 });
 
-test('Merge that stops on a clash leaves focus in another pane the user clicked while its versions loaded, so the next keys land there', async ({ page }) => {
+test('a clash that opens leaves focus in another pane the user clicked, so the next keys land there', async ({ page }) => {
   await edit(page, '/?editor=findings');
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('End');
-  await page.keyboard.type(' Then log it every hour.');
-  await page.evaluate(() => window.agentSaves());
-  await expect(button(page, 'Merge')).toBeVisible();
+  await page.keyboard.type(YOUR_SENTENCE);
   /* A text box outside the page stands in for the workspace's other pane. */
   await page.evaluate(() => {
     const other = document.createElement('textarea');
@@ -551,53 +595,42 @@ test('Merge that stops on a clash leaves focus in another pane the user clicked 
     document.body.append(other);
   });
   const other = page.getByRole('textbox', { name: 'Other pane', exact: true });
-  await page.evaluate(() => window.holdVersionReads());
-  await button(page, 'Merge').click();
   await other.click();
   await page.keyboard.type('abc');
-  await page.evaluate(() => window.releaseVersionReads());
-
-  const stopped = 'Merge stopped: you and Build changed the same lines. Each clash is marked.';
-  await expect(page.getByRole('alert')).toContainText(stopped);
+  await page.evaluate(() => window.agentSaves());
+  await expect(clashLine(page)).toBeVisible();
   await afterShellBlur(page);
   await expect(other).toBeFocused();
-  /* A Space presses no Back to the draft, so the clash view stays open. */
   await page.keyboard.type(' d');
   await expect(other).toHaveValue('abc d');
-  await expect(page.getByRole('alert')).toContainText(stopped);
-  await expect(button(page, 'Back to the draft')).toBeVisible();
+  await expect(clashLine(page)).toBeVisible();
 });
 
-test('Show diff keeps focus after a click, so Cmd-S with no other click saves the draft beside Build\'s version', async ({ page }) => {
+test('Retry on a version that couldn\'t be read gives the text the focus, so the next keys and Cmd-S save it with that version', async ({ page }) => {
   await edit(page, '/?editor=findings');
   await page.keyboard.press('ControlOrMeta+Home');
-  await page.keyboard.type('A note from you.');
-  await page.keyboard.press('Enter');
-  await page.evaluate(() => window.agentSaves());
-  await button(page, 'Show diff').click();
-  await expect(page.getByRole('heading', { name: 'Version 6 · Build', exact: true })).toBeVisible();
+  await page.keyboard.type('A note from you. ');
+  /* Build's version builds on version 3, whose text the page reads first. */
+  await page.evaluate(() => {
+    window.failVersionReads(true);
+    window.agentSaves(window.editorText().replace('A note from you. ', '').replace('2 s an hour', '3 s an hour'), undefined, 3);
+  });
+  const failed = page.getByText(/Couldn't load the versions to merge\. Try again\.$/);
+  await expect(failed).toBeVisible();
+  await expect(titleRow(page)).toContainText(enLibrary.edit.waitForMerge);
+  expect(await postedBases(page)).toEqual([]);
+  await page.evaluate(() => window.failVersionReads(false));
+  await button(page, 'Retry').click();
+  await expect(editorBox(page)).toContainText('3 s an hour');
+  await expect(failed).toBeHidden();
   await afterShellBlur(page);
-  await expect(button(page, 'Show diff')).toBeFocused();
+  await expect(editorBox(page)).toBeFocused();
+  await page.keyboard.type('Typed on. ');
   await page.keyboard.press('ControlOrMeta+s');
-  await expect(page.getByText('2 versions were saved at once, 6 and 7. Both are kept.', { exact: true })).toBeVisible();
-  expect(await postedBases(page)).toEqual([5]);
-});
-
-test('Merge whose versions fail to load keeps focus after a click, so Cmd-S with no other click saves the draft beside Build\'s version', async ({ page }) => {
-  await edit(page, '/?editor=findings');
-  await page.keyboard.press('ControlOrMeta+Home');
-  await page.keyboard.type('A note from you.');
-  await page.keyboard.press('Enter');
-  await page.evaluate(() => window.agentSaves());
-  await expect(button(page, 'Merge')).toBeVisible();
-  await page.evaluate(() => window.failNextVersionRead());
-  await button(page, 'Merge').click();
-  await expect(page.getByText(/Couldn't load the versions to merge\. Try again\.$/)).toBeVisible();
-  await afterShellBlur(page);
-  await expect(button(page, 'Merge')).toBeFocused();
-  await page.keyboard.press('ControlOrMeta+s');
-  await expect(page.getByText('2 versions were saved at once, 6 and 7. Both are kept.', { exact: true })).toBeVisible();
-  expect(await postedBases(page)).toEqual([5]);
+  await expect(savedMark(page)).toBeVisible();
+  await expect(firstLine(page)).toHaveText('A note from you. Typed on. # Clock test');
+  expect((await postedBases(page))[0]).toBe(6);
+  expect(await page.evaluate(() => window.posts.at(-1)?.body_markdown)).toBe(await editorText(page));
 });
 
 for (const [name, control] of [
@@ -633,19 +666,14 @@ test('Details keeps focus after a failed autosave, so Cmd-S retries the draft wi
   expect(await postedBases(page)).toEqual([5, 5]);
 });
 
-test('Show the diff keeps focus after a click, and the page takes Cmd-S there with nothing left to save', async ({ page }) => {
+test('Details keeps focus after a click, and the page takes Cmd-S there with nothing left to save', async ({ page }) => {
   await edit(page, '/?editor=findings');
-  await page.keyboard.press('ControlOrMeta+Home');
-  await page.keyboard.type('A note from you.');
-  await page.keyboard.press('Enter');
-  await page.evaluate(() => window.agentSaves());
-  await expect(button(page, 'Merge')).toBeVisible();
+  await page.keyboard.type('A note from you. ');
   await page.keyboard.press('ControlOrMeta+s');
-  await expect(page.getByText('2 versions were saved at once, 6 and 7. Both are kept.', { exact: true })).toBeVisible();
-  await button(page, 'Show the diff').click();
-  await expect(page.getByRole('region', { name: 'Version 6 and version 7' })).toBeVisible();
+  await expect(savedMark(page)).toBeVisible();
+  await button(page, 'Details').click();
   await afterShellBlur(page);
-  await expect(button(page, 'Show the diff')).toBeFocused();
+  await expect(button(page, 'Details')).toBeFocused();
   await watchSaveKeys(page);
   await page.keyboard.press('ControlOrMeta+s');
   await expect.poll(() => saveKeysTaken(page)).toEqual([true]);
@@ -653,13 +681,8 @@ test('Show the diff keeps focus after a click, and the page takes Cmd-S there wi
 });
 
 test('a selection from Build\'s heading into its clash copies the lines without the clash label', async ({ page }) => {
-  await edit(page, '/?editor=findings');
-  await page.keyboard.press('ControlOrMeta+End');
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('End');
-  await page.keyboard.type(' Then log it every hour.');
-  await page.evaluate(() => window.agentSaves());
-  await button(page, 'Merge').click();
+  await openClash(page);
+  await button(page, 'Show diff').click();
   const heading = page.getByRole('heading', { name: 'Version 6 · Build', exact: true });
   const theirClash = page.locator('.cm-merge-b .cm-clashLine').last();
   await expect(theirClash).toBeVisible();
@@ -720,13 +743,13 @@ test('a save refused for want of the window proof says why, offers Retry and kee
   expect(await storedDraft(page)).toContain('Refused but kept. # Clock test');
 });
 
-test('an edit outside Cowork while you edit names itself over the editor', async ({ page }) => {
+test('an edit outside Cowork while you edit joins the text, and its label names it', async ({ page }) => {
   await edit(page, '/?editor=findings');
   await page.keyboard.type('Typed before the outside edit. ');
   await page.evaluate(() => window.outsideEdit());
-  await expect(page.getByText('An edit outside Cowork saved version 6 while you were editing.', { exact: true })).toBeVisible();
-  await expect(button(page, 'Show diff')).toBeVisible();
-  await expect(button(page, 'Merge')).toBeVisible();
+  const changed = editorBox(page).locator('.library-changed');
+  await expect(changed).toHaveText(/watch the drift for a day\. Your editor, just now: Edited in another app\.$/);
+  expect(await editorText(page)).toContain('Typed before the outside edit. ');
   await expect(editorBox(page)).toBeFocused();
 });
 
@@ -1197,6 +1220,28 @@ test('a pasted image shows Saving image… until it is stored, then its link at 
   const image = page.locator('.library-reader img[alt="ci-failure"]');
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBe(64);
+});
+
+/* The block under a pasted link is drawn before the next line. If it were
+   drawn after the link's own line, an edit at that line's end would lose the
+   blank line after it, and the two paragraphs would join. */
+test('text typed at the end of a pasted image\'s link keeps every line break after it, and so does a composition', async ({ page }) => {
+  await edit(page, '/?editor=image');
+  const paragraph = editorBox(page).locator('.cm-line', { hasText: /^Before the trace\.$/ });
+  await paragraph.click();
+  await page.keyboard.press('End');
+  await pasteFiles(page, [{ name: 'ci-failure.png', png: '#f87171' }]);
+  await expect(editorBox(page).getByText(/^ci-failure\.png · pasted/)).toBeVisible();
+  await page.keyboard.type(' It failed');
+  const input = await page.context().newCDPSession(page);
+  await input.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 });
+  await input.send('Input.insertText', { text: '日本' });
+  await page.keyboard.type('.');
+  const text = await editorText(page);
+  const [, link] = /(!\[ci-failure\]\([^)]*\))/.exec(text) ?? [];
+  expect(link).toMatch(PASTED_LINK);
+  expect(text).toBe('# Screens from the CI run\n\nBefore the trace.' + link
+    + ' It failed日本.\n\n![CI trace](../images/small.png)\n\nThe upload step failed.\n');
 });
 
 test('an image over 10 MB is refused in place, sends nothing and writes nothing', async ({ page }) => {

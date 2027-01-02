@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EditorSelection, EditorState } from '@codemirror/state';
 
+import { joinsVersion } from '../editorJoin';
 import { caretTouches, userCaret } from './caretSpan';
 
 const TEXT = '# Title\n\nSome **bold** text.\n';
@@ -66,6 +67,27 @@ describe('userCaret', () => {
     expect(next.field(userCaret)).toEqual([{ from: 14, to: 14 }]);
     const removed = next.update({ changes: { from: 0, to: 2 } }).state;
     expect(removed.field(userCaret)).toEqual([{ from: 12, to: 12 }]);
+  });
+
+  it('goes where the selection goes when text comes in right at its ends', () => {
+    const added = { from: 14, insert: '\n\n## Theirs' };
+    const caret = userSelects(stateOf(), 14).update({ changes: added }).state;
+    expect(caret.field(userCaret)).toEqual([{ from: 14, to: 14 }]);
+    const selected = userSelects(stateOf(), 9, 14).update({ changes: [{ from: 9, insert: 'ab' }, added] }).state;
+    expect(selected.field(userCaret)).toEqual([{ from: 11, to: 16 }]);
+    expect(selected.selection.main).toMatchObject({ from: 11, to: 16 });
+  });
+
+  it('stays the user\'s when a join takes a caret at the text\'s start past what it adds there', () => {
+    const joined = { changes: { from: 0, insert: '# Theirs\n\n' }, selection: { anchor: 10 }, annotations: joinsVersion.of(true) };
+    expect(userSelects(stateOf(), 0).update(joined).state.field(userCaret)).toEqual([{ from: 10, to: 10 }]);
+    /* A caret that code put at the start stays code's. */
+    expect(stateOf().update(joined).state.field(userCaret)).toBeNull();
+  });
+
+  it('goes to the start of the words that a join puts in place of the selected ones', () => {
+    const joined = { changes: { from: 9, to: 28, insert: '**Theirs** now.' }, selection: { anchor: 9 }, annotations: joinsVersion.of(true) };
+    expect(userSelects(stateOf(), 14, 22).update(joined).state.field(userCaret)).toEqual([{ from: 9, to: 9 }]);
   });
 
   it('clears when code sets the selection after the user moved the caret', () => {

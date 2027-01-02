@@ -438,12 +438,12 @@ function Description({
         {/* The save line sits under the text, so a save after each pause
             never moves the line the user types in. */}
         {edit ? <>
-          <StatusRegion lines={edit.notices} linesClassName="grid gap-2" />
+          <StatusRegion lines={edit.notices} linesClassName="grid gap-2" place={edit.place} />
           {/* The editor grows with the text, so the side around it scrolls
               the whole document as one, with the cards under it. */}
           <div className={diff ? 'hidden' : 'flex min-w-0 flex-col'}>{edit.body}</div>
           {edit.statusText}
-          <StatusRegion lines={edit.afterBody} />
+          <StatusRegion lines={edit.spoken} />
         </> : !diff && (opening ? <span role="status">{t('loading')}</span> : <LibraryImageContext.Provider value={pageImages}>
           <MarkdownContent text={page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink} />
         </LibraryImageContext.Provider>)}
@@ -457,7 +457,11 @@ function Description({
       </div>}
       {versions && <VersionsPanel pageId={pageId} headVersion={Math.max(page.version, edit?.baseVersion ?? 0)} connected={connected}
         readOnlyReason={files.readOnlyReason} agent={null} writerSessionId={null} editBase={edit?.baseVersion}
-        onCompare={(before, after) => setDiff({ before, after })} onRestored={retry} onFileRefused={retry} />}
+        onCompare={(before, after) => {
+          /* The side that scrolls the text loses its place under a shorter diff. */
+          edit?.place.note();
+          setDiff({ before, after });
+        }} onRestored={retry} onFileRefused={retry} />}
       {trayShown && <div ref={trayBox}><PanelCard title={t('pageView.comments')} count={host.noteCount}>
         <PageTrayBody host={host} page={page} showUserAddedNotice onOpenThread={showThread} />
       </PanelCard></div>}
@@ -467,7 +471,7 @@ function Description({
     </div>;
   }
   return editing ? <PageEditSession page={editing.page} headVersion={page.version} agent={null} writerSessionId={null}
-    connected={connected} focusOnOpen={false} visible={visible} takesImages="note" livePreview followsNewer savesRestoredDraft
+    connected={connected} focusOnOpen={false} visible={visible} covered={diff !== null} takesImages="note" savesRestoredDraft
     idleMs={IN_PLACE_IDLE_MS} onLibraryLink={openNoteLink} readerPageId={pageId} latest={page}
     tray={host.readerTray({
       canPlaceThreads: !failed && diff === null && history === null && visible, stacksThreads: true,
@@ -916,15 +920,19 @@ function MarkdownPage({
       </span>
     </div>;
 
-    const statusLines: StatusLine[] = race ? [{
+    /* What to say of the page's newest version: that it raced another one, or who saved it. */
+    const news = race ? {
       key: `${summary.page_id}:race:${race.first}:${race.second}`,
-      line: versionAlert(t('versions.raced', { first: race.first, second: race.second }), { before: race.first, after: race.second }),
-    }] : saved ? [{
+      words: t('versions.raced', { first: race.first, second: race.second }),
+      compare: { before: race.first, after: race.second },
+    } : saved ? {
       key: `${summary.page_id}:saved:${saved.version}`,
-      line: versionAlert(versionLine(saved), raced === null ? null : { before: raced, after: saved.version }),
-    }] : [];
+      words: versionLine(saved),
+      compare: raced === null ? null : { before: raced, after: saved.version },
+    } : null;
 
     function readColumn(): ReactNode {
+      const statusLines: StatusLine[] = news ? [{ key: news.key, line: versionAlert(news.words, news.compare) }] : [];
       const header = <div className="library-reader-head">
         <StatusRegion className="pb-3" lines={statusLines} memory={{ shown: readLinesShown, onShown: recordReadLines }} />
         <div className="select-text">
@@ -952,6 +960,11 @@ function MarkdownPage({
     function editColumn(editView: PageEditView): ReactNode {
       const pageLines = watcherNotice || files.lines || copyFailed || error || page?.asked || linkNotice;
       const outline = editView.outline;
+      /* Over an open editor, the amber rules and their labels show what a
+         version changed. A line of the page's would move the row the user
+         types on, so only a screen reader gets it. */
+      const heard: StatusLine[] = news && !editView.mark && saved?.version === editView.baseVersion
+        ? [{ key: news.key, line: <span className="sr-only">{news.words}</span> }] : [];
       return <div className="library-reader-layout">
         {/* The 2 px top and 12 px body margin provide the preview's full top inset. */}
         <div className="library-page-edit flex min-h-0 flex-col pt-0.5 pb-5">
@@ -965,11 +978,10 @@ function MarkdownPage({
             </div>}
             {page?.asked && <p className="font-body text-sm text-ink-2">{t('asked', { request: page.asked })}</p>}
           </div>}
-          <StatusRegion className="mt-3 shrink-0" linesClassName="grid gap-2"
-            lines={!editView.mark && saved?.version === editView.baseVersion ? [...statusLines, ...editView.notices] : editView.notices} />
+          <StatusRegion className="mt-3 shrink-0" linesClassName="grid gap-2" lines={editView.notices} place={editView.place} />
           <div className="mt-3 flex min-h-0 flex-1 flex-col select-text">
             {editView.body}
-            <StatusRegion className="mt-2.5 shrink-0" lines={editView.afterBody} />
+            <StatusRegion lines={[...heard, ...editView.spoken]} />
           </div>
         </div>
         {outline && <PageOutline current={outline.current === null ? null : String(outline.current)}
@@ -1062,8 +1074,8 @@ function MarkdownPage({
     ? <ProjectFileLinkContext.Provider value={renderFile}>
       <PageEditSession page={editing.page} agent={agent || null}
         headVersion={knownVersion} history={versionList}
-        writerSessionId={summary.writer_session_id} connected={connected} visible={visible && view === 'page'} focusOnOpen={false}
-        takesImages="page" livePreview followsNewer idleMs={IN_PLACE_IDLE_MS} sourceMode={sourceMode}
+        writerSessionId={summary.writer_session_id} connected={connected} visible={visible && view === 'page'} covered={diff !== null} focusOnOpen={false}
+        takesImages="page" idleMs={IN_PLACE_IDLE_MS} sourceMode={sourceMode}
         onLibraryLink={openLink} readerPageId={summary.page_id} navigationTarget={navigationTarget} onScrollPosition={reportScroll}
         tray={pageTray(page ?? editing.page, diff === null && !history && view === 'page')} latest={page} handle={editHandle}
         onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page, editing.claim)}>

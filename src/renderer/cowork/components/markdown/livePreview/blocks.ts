@@ -8,6 +8,7 @@ import { readNeedsYourWord } from '../needsYourWord';
 import { caretTouches, pointerGesture, settledSelection, userCaret } from './caretSpan';
 import { definitionsIn, linkDefinitions, type LinkDefinition } from './linkDefinitions';
 import { mathIn } from './inlineMarks';
+import { drawnBlocks, sourceRanges } from './sourceRanges';
 import { BlockWidget, type BlockContent } from './widgets';
 
 /* The blocks live preview draws as widgets. Only top-level blocks count: a
@@ -272,6 +273,13 @@ export function findBlocks(state: EditorState, tree: Tree = syntaxTree(state)): 
   return scanBlocks(state, tree).blocks;
 }
 
+/* Whether another extension needs to see the block as written: one of its
+   ranges touches the block, or an empty one lies inside it. */
+function neededAsSource(state: EditorState, { from, to }: LiveBlock): boolean {
+  return state.facet(sourceRanges).some(range => (
+    range.from < range.to ? range.from <= to && range.to >= from : range.from > from && range.from < to));
+}
+
 /* A block shows its source while the user's caret or selection touches it.
    Typing must never land in text that doesn't show, so it also shows it
    while any selection reaches strictly inside it, which happens when the
@@ -279,9 +287,11 @@ export function findBlocks(state: EditorState, tree: Tree = syntaxTree(state)): 
    sits at the end of a block that ends the text, which no caret can get
    past without a change to the text. A page consisting of one block keeps
    its preview until the user places a caret (caretTouches). While the main button is down, the
-   selection from before the press counts (settledSelection). */
+   selection from before the press counts (settledSelection). A block also
+   shows its source while another extension needs to see it. */
 export function showsSource(state: EditorState, block: LiveBlock): boolean {
   if (caretTouches(state, block.from, block.to)) return true;
+  if (neededAsSource(state, block)) return true;
   const endsText = block.from > 0 && block.to === state.doc.length;
   return settledSelection(state).ranges.some(range => (range.from < block.to && range.to > block.from)
     || (endsText && range.head === block.to));
@@ -301,7 +311,8 @@ function drawBlocks(state: EditorState): DecorationSet {
 
 /* The block widgets. Block decorations can't come from a view plugin, so
    they come from this field, which draws again when the text, its parse,
-   the selection, the press or the user's caret changes. */
+   the selection, the press, the user's caret or a range that must show its
+   source changes. */
 export const liveBlocks = /*@__PURE__*/ StateField.define<DecorationSet>({
   create: drawBlocks,
   update(value, tr) {
@@ -309,10 +320,11 @@ export const liveBlocks = /*@__PURE__*/ StateField.define<DecorationSet>({
       || syntaxTree(tr.startState) !== syntaxTree(tr.state)
       || tr.startState.field(lineMarker, false) !== tr.state.field(lineMarker, false)
       || tr.startState.field(pointerGesture, false) !== tr.state.field(pointerGesture, false)
-      || tr.startState.field(userCaret, false) !== tr.state.field(userCaret, false);
+      || tr.startState.field(userCaret, false) !== tr.state.field(userCaret, false)
+      || tr.startState.facet(sourceRanges) !== tr.state.facet(sourceRanges);
     return changed ? drawBlocks(tr.state) : value;
   },
-  provide: field => EditorView.decorations.from(field),
+  provide: field => [EditorView.decorations.from(field), drawnBlocks.from(field)],
 });
 
 /* Where a caret that lands in `block` goes: the start of the line after it,

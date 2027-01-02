@@ -58,8 +58,10 @@ const summary: PageSummary = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-/* The open page's status line, in its main column apart from the right panel's tray. */
-const pageStatus = () => within(screen.getByRole('article')).getAllByRole('status')[0];
+/* The open page's line about its newest version, in its main column apart from
+   the right panel's tray. An open editor has two regions: one over the text for
+   the edit's own lines, and this one, which only a screen reader gets. */
+const pageStatus = () => within(screen.getByRole('article')).getAllByRole('status')[1];
 
 /* The open page's writer and work item, as its Properties card lists them. */
 function writtenBy() {
@@ -709,6 +711,8 @@ it.each([
     { page_id: 'p1', report_kind: 'findings', version: 4, concurrent_with: 3, ...actor }));
   expect(await screen.findByText('Line A. Line B.')).toBeInTheDocument();
   await waitFor(() => expect(pageStatus()).toHaveTextContent('2 versions were saved at once, 3 and 4. Both are kept.'));
+  /* A line nobody sees offers no button. The versions are in Activity. */
+  expect(screen.queryByRole('button', { name: 'Show the diff' })).toBeNull();
 });
 
 it('names an edit made outside Cowork that a save kept before its own version', async () => {

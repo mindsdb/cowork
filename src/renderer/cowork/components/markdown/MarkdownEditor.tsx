@@ -2,7 +2,7 @@ import {
   forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ForwardedRef,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { history, historyKeymap, indentMore, isolateHistory, standardKeymap } from '@codemirror/commands';
+import { history, historyKeymap, indentMore, standardKeymap } from '@codemirror/commands';
 import { html } from '@codemirror/lang-html';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { getIndentUnit, Language, LanguageSupport } from '@codemirror/language';
@@ -13,7 +13,9 @@ import {
 import { drawSelection, EditorView, keymap, showPanel, type KeyBinding } from '@codemirror/view';
 import { TreeFragment, type Input, type Parser, type PartialParse } from '@lezer/common';
 
-import { readingPlace, restoreReadingPlace, type ReadingPlace } from './editorReadingPlace';
+import {
+  compositionWait, dispatchJoin, joinedText, joinsVersion, keepPlace, paragraphBesideJoined, withJoinedWords, type EditorJoin,
+} from './editorJoin';
 import MarkdownToolbar from './MarkdownToolbar';
 import {
   continueMarkdownBlock, FORMAT_COMMANDS, FORMAT_KEYS, isWebAddress, linkSelectionTo, nestListItems, selectionInCode,
@@ -24,7 +26,7 @@ import { flashLine, lineMarker } from './markdownEditorFlash';
 import { specialCharPlaceholders } from './markdownEditorSpecialChars';
 import { headingLines, markdownEditorStyleTags, markdownEditorTheme } from './markdownEditorTheme';
 import {
-  frontmatterExtent, FRONTMATTER_OPEN, LONE_SURROGATES, normalizeLineBreaks, wellFormed, type EditorText, type LineSeparator,
+  frontmatterExtent, FRONTMATTER_OPEN, LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator,
 } from './markdownEditorText';
 import { createWidgetHost, WidgetPortals, type LivePreview, type PreviewExtensions, type PreviewLinks } from './livePreview/widgetHost';
 
@@ -60,8 +62,15 @@ import { createWidgetHost, WidgetPortals, type LivePreview, type PreviewExtensio
      line break after it takes it too, and Ctrl-T that would part it from
      its line feed, on either side of the pair, changes nothing, so the pair
      stays whole or goes whole. Enter there keeps the pair on the line.
-   - The text holds no lone surrogate: one in the opening text, in
-     replaceText's text or left by an edit becomes U+FFFD.
+   - The text holds no lone surrogate: one in the opening text, or left by
+     an edit or a join, becomes U+FFFD.
+   - join() merges another writer's version into the open text and is no act
+     of the user's: the undo history, the selection and the row on screen
+     stay with the user's text, and `onChange` tells it from an edit. An undo
+     that takes out the text around words it put in takes them along. Where it
+     put text right above or below the caret's blank line, or on it, the text
+     that the user enters next takes a blank line along on that side, so it is
+     a paragraph of its own.
    - Spellcheck is on, since Library pages are prose.
    - drawSelection draws the board's 2px caret, which a native caret can't.
    - A toolbar above the text formats the selection, as do Cmd-B, Cmd-I,
@@ -73,26 +82,25 @@ import { createWidgetHost, WidgetPortals, type LivePreview, type PreviewExtensio
    - Live preview, with `livePreview`, only draws: it hides marks, sizes
      lines and draws blocks as widgets with CodeMirror's decorations, and it
      never changes the text. A click on a widget moves the caret into the
-     widget's source. A caret that code puts down, such as initialLine's,
-     revealLine's or replaceText's, moves past each closed block that holds
-     it, its edges included: to the start of the line after the block, or
-     to the block's end when the block ends the text, and on past each
-     closed block that starts there. Then a caret in or just after a
-     heading's hidden closing `##` moves before it, a caret strictly inside
-     any other hidden mark moves to the mark's end, and a caret before the
-     hidden marks that start its line moves past them. A selection that
-     code sets only keeps its ends out of closed blocks, and a click before
-     the hidden marks that start a line moves past them (caretRules'
-     caretFilter). Each move changes the selection only, so the text stays
-     the file's text byte for byte, and a save writes what the file held
-     plus what the user typed. */
+     widget's source. A caret that code puts down, such as initialLine's or
+     revealLine's, moves past each closed block that holds it, its edges
+     included: to the start of the line after the block, or to the block's
+     end when the block ends the text, and on past each closed block that
+     starts there. Then a caret in or just after a heading's hidden closing
+     `##` moves before it, a caret strictly inside any other hidden mark
+     moves to the mark's end, and a caret before the hidden marks that start
+     its line moves past them. A selection that code sets only keeps its ends
+     out of closed blocks, and a click before the hidden marks that start a
+     line moves past them (caretRules' caretFilter). Each move changes the
+     selection only, so the text stays the file's text byte for byte, and a
+     save writes what the file held plus what the user typed. */
 
 export interface MarkdownEditorProps extends PreviewLinks {
   /* The text to open, without the file's byte order mark (splitFileText's
      `text`). Read when the editor mounts and again only when docKey changes. */
   initialText: string;
   /* The line break the editor joins lines with. Read with initialText, so a
-     new separator takes a new docKey. */
+     new separator takes a new docKey, or join(), which brings its own. */
   separator: LineSeparator;
   /* Names the open document. A new key opens initialText in a new view with
      an empty undo history. */
@@ -102,13 +110,15 @@ export interface MarkdownEditorProps extends PreviewLinks {
      before the first or past the last opens at that end. Read with
      initialText, so it applies again only when docKey changes. */
   initialLine?: number;
-  initialPlace?: ReadingPlace;
   /* A link or a return to this page. A new visit can target the same place
      again. Scrolling here never moves the selection or takes focus. */
   navigationTarget?: { line?: number; top?: number; visit?: object };
   onScrollPosition?: (top: number) => void;
-  /* Called with the whole text after each change, its lines joined with the separator. */
-  onChange: (text: string) => void;
+  /* Called with the whole text after each change, its lines joined with the
+     separator. `cause` is 'join' when join() made the change, and 'edit' for
+     any other. A join that changes only the separator counts, since a save
+     then writes other line breaks. */
+  onChange: (text: string, cause: 'edit' | 'join') => void;
   /* Called on Cmd-S, or Ctrl-S off macOS. The browser never sees the key. */
   onSave: () => void;
   /* The text box's accessible name. */
@@ -163,22 +173,39 @@ export interface ReadingBand {
   end: number;
 }
 
-export interface ReplaceTextOptions {
-  /* Starts a new undo history after the replacement, so undo stops at the
-     new text, as after a merge that moves the version the text builds on. */
-  resetHistory?: boolean;
-  place?: ReadingPlace;
-}
-
 export interface MarkdownEditorHandle {
   /* The whole text, its lines joined with the separator. */
   getText(): string;
-  readingPlace(next: EditorText): ReadingPlace | undefined;
-  /* Replaces the whole text in one change that one undo reverts, unless
-     `resetHistory` starts a new history. The text keeps its own line breaks,
-     as initialText does: the editor splits lines on the separator only, so a
-     stray line break stays inside its line. */
-  replaceText(text: string, options?: ReplaceTextOptions): void;
+  /* The open document, or null before the view exists and after it closes. */
+  document(): Text | null;
+  /* Merges another writer's changes into the open text in one transaction
+     outside the undo history, so the caret stays with its text and undo takes
+     back only the user's edits. An undo or a redo that takes out the text on
+     both sides of words that a join put inside a line, or all the text that
+     such words replaced, takes the words along, and the one that brings the
+     text back brings them back too. So it is with the line breaks and the list
+     marks that a join split that text with. A line or a paragraph that a join
+     added always stays. The caret's row stays where it is while the focus is in
+     the editor and the caret on screen, and else the first row on screen does.
+     A text at its top stays at its top. An editor that `display: none`
+     hides has no row on screen to keep, so the caller waits until the editor
+     shows. False when no view is open yet, and then nothing changes.
+
+     The text that the user enters next takes a blank line along on each side
+     where the join put text right beside the caret's blank line, or on it,
+     unless the user has moved the caret or clicked since. Those lines are part
+     of the user's edit and of its undo step. Text from an input method gets
+     them once the input method has finished, as an edit of its own for
+     `onChange`. */
+  join(change: EditorJoin): boolean;
+  /* Resolves once no input method is composing and what it composed is in
+     document(), or when the editor closes. */
+  settled(): Promise<void>;
+  /* Takes note of where the row that join() would keep is on screen, and of
+     how far everything around the editor is scrolled. The caller hides the
+     editor, or changes what stands over it, and then calls the answer, which
+     puts them back. */
+  keepPlace(): () => void;
   /* Puts the caret at the start of line `line`, counted from 1 on the
      separator, scrolls that line to the top of the editor's view, as
      initialLine does, and focuses the editor. */
@@ -284,7 +311,10 @@ const frontmatterBlock: MarkdownConfig = {
    fragment that starts at 0. That fragment ends at the first edit, so when
    it ends by that line, its start moves to 1, marked open: the block
    parser derives the node again, and the parse after it still reuses each
-   later block the fragment holds. Every other fragment stays as it is.
+   later block the fragment holds. A fragment that starts at 0 with an offset
+   holds text that stood further down until an edit deleted everything above
+   it. A `---` there was a rule, and it can open front matter now, so that
+   fragment's start moves too. Every other fragment stays as it is.
    Dropping the fragment instead would make each keystroke parse the whole
    text again on a page whose block, unclosed or with no key, reads
    YAML-looking lines, such as list items and `#` headings, to the end. */
@@ -292,7 +322,7 @@ function frontmatterFragments(input: Input, fragments: readonly TreeFragment[]):
   const reach: InputReach = { end: 0 };
   frontmatterExtent(inputLines(input, reach));
   return fragments.flatMap((fragment) => {
-    if (fragment.from > 0 || fragment.to > reach.end) return [fragment];
+    if (fragment.from > 0 || (fragment.offset === 0 && fragment.to > reach.end)) return [fragment];
     return fragment.to > 1 ? [new TreeFragment(1, fragment.to, fragment.tree, fragment.offset, true, fragment.openEnd)] : [];
   });
 }
@@ -341,7 +371,7 @@ const previewMode = /*@__PURE__*/ new Compartment();
 const readOnlyMode = /*@__PURE__*/ new Compartment();
 const accessibleName = /*@__PURE__*/ new Compartment();
 const localPhrases = /*@__PURE__*/ new Compartment();
-const undoHistory = /*@__PURE__*/ new Compartment();
+const lineBreaks = /*@__PURE__*/ new Compartment();
 const toolbarPanel = /*@__PURE__*/ new Compartment();
 
 /* The start of the text's line `number`, counted from 1, with a number
@@ -461,9 +491,10 @@ function loneReturnsIn(doc: Text, from: number, to: number): number {
    where every reader of the file would take it as a line break:
 
    - Text that lands between the return and its line feed, typed, pasted or
-     dropped, moves before the return. Text that starts with a line break,
-     as Enter's does, stays after it: the line keeps its CRLF, and the new
-     line starts after it.
+     dropped, moves before the return. The return itself stays in place, so
+     an undo takes the text alone. Text that starts with a line break, as
+     Enter's does, stays after it: the line keeps its CRLF, and the new line
+     starts after it.
    - A deletion or a replacement of the line feed after the return, by
      Delete, Backspace, Ctrl-K or a cut, takes the return too.
    - A move that would carry a CRLF's return away from its line feed, as
@@ -473,8 +504,8 @@ function loneReturnsIn(doc: Text, from: number, to: number): number {
      text's breaks into line feeds.
 
    Undo and redo bring back a text the editor held, and a change with no
-   user event is the caller's own text, such as replaceText's merged page,
-   which keeps its stray returns as given. */
+   user event is another writer's text, such as a join's, which keeps its
+   stray returns as given. */
 function keepCrlfWhole(separator: LineSeparator): Extension {
   if (separator !== '\n') return [];
   return EditorState.transactionFilter.of((tr): TransactionSpec | readonly TransactionSpec[] => {
@@ -488,19 +519,29 @@ function keepCrlfWhole(separator: LineSeparator): Extension {
     let movedLineFeed = false;
     /* Repairs on the edit's result, in its positions. */
     const repairs: ChangeSpec[] = [];
-    tr.changes.iterChanges((fromA, toA, fromB, toB) => {
+    /* The inserted texts that move one character back, before their return. */
+    const moved: { from: number; to: number }[] = [];
+    tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
       carriedReturns += loneReturnsIn(end, fromB, toB) - loneReturnsIn(start, fromA, toA);
       /* The return just before the edit ended a CRLF line, and the edit left it alone. */
       if (charAt(start, fromA - 1) !== '\r' || charAt(start, fromA) !== '\n' || !loneReturnAt(end, fromB - 1)) return;
       if (tr.isUserEvent('move.character')) movedLineFeed = true;
-      repairs.push({ from: fromB - 1, to: fromB });
-      /* The line feed stays after the inserted text, so the return goes back before it. */
-      if (toA === fromA) repairs.push({ from: toB, insert: '\r' });
+      if (toA > fromA) {
+        repairs.push({ from: fromB - 1, to: fromB });
+      } else {
+        repairs.push({ from: fromB - 1, insert: inserted }, { from: fromB, to: toB });
+        moved.push({ from: fromB, to: toB });
+      }
     });
     /* The edit carried a CRLF's return away from its line feed, or its line
        feed away from its return: nothing changes. */
     if (carriedReturns > 0 || movedLineFeed) return {};
-    return repairs.length > 0 ? [tr, { changes: repairs, sequential: true }] : tr;
+    if (repairs.length === 0) return tr;
+    /* A caret in the moved text, or at either end of it, goes along. */
+    const placed = (pos: number) => (moved.some(({ from, to }) => pos >= from && pos <= to) ? pos - 1 : pos);
+    const { anchor, head } = tr.newSelection.main;
+    const selection = moved.length > 0 ? { anchor: placed(anchor), head: placed(head) } : undefined;
+    return [tr, { changes: repairs, selection, sequential: true }];
   });
 }
 
@@ -563,8 +604,20 @@ function pasteAsMarkdown(separator: LineSeparator): Extension {
   });
 }
 
+/* Everything that depends on the line break the text joins its lines with.
+   It sits in one compartment, so a join can bring another line break and
+   keep the document, the caret and the undo history. */
+function lineBreakRules(separator: LineSeparator): Extension {
+  return [
+    EditorState.lineSeparator.of(separator),
+    EditorView.clipboardInputFilter.of(text => normalizeLineBreaks(text, separator)),
+    pasteAsMarkdown(separator),
+    keepCrlfWhole(separator),
+  ];
+}
+
 interface EditorEvents {
-  changed(text: string): void;
+  changed: MarkdownEditorProps['onChange'];
   save(): void;
   /* The text, the document's height or the editor's size changed. */
   geometryChanged(): void;
@@ -583,10 +636,11 @@ function editorExtensions(
   extensions: readonly Extension[], frontmatter: boolean, preview: PreviewExtensions | undefined, sourceMode: boolean,
 ): Extension {
   return [
-    EditorState.lineSeparator.of(separator),
     parserMode.of(frontmatter ? markdownWithFrontmatter : markdownSupport),
     lineMarker,
-    undoHistory.of(history()),
+    history(),
+    joinedText,
+    paragraphBesideJoined,
     Prec.highest(keymap.of([{
       key: 'Mod-s',
       preventDefault: true,
@@ -608,12 +662,11 @@ function editorExtensions(
     ]),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ spellcheck: 'true' }),
-    EditorView.clipboardInputFilter.of(text => normalizeLineBreaks(text, separator)),
-    pasteAsMarkdown(separator),
     /* Transaction filters run last to first, so keepWellFormed sees the
-       change keepCrlfWhole leaves. */
+       change keepCrlfWhole, one of the lineBreakRules, leaves. */
     keepWellFormed,
-    keepCrlfWhole(separator),
+    lineBreaks.of(lineBreakRules(separator)),
+    compositionWait,
     localPhrases.of(localWords(phrases)),
     drawSelection(),
     /* CodeMirror mounts an earlier extension's styles after a later one's,
@@ -627,7 +680,9 @@ function editorExtensions(
     toolbarPanel.of([]),
     accessibleName.of([]),
     EditorView.updateListener.of(update => {
-      if (update.docChanged) events.changed(update.state.sliceDoc());
+      if (update.docChanged || update.startState.lineBreak !== update.state.lineBreak) {
+        events.changed(update.state.sliceDoc(), update.transactions.some(tr => tr.annotation(joinsVersion)) ? 'join' : 'edit');
+      }
       if (update.geometryChanged) events.geometryChanged();
     }),
     extensions,
@@ -638,32 +693,23 @@ interface MarkdownEditorBodyProps extends Omit<MarkdownEditorProps, 'docKey'> {
   handle: ForwardedRef<MarkdownEditorHandle>;
 }
 
-/* Starts the view's undo history over: the history leaves the state, which
-   drops every step, and comes back empty. */
-function resetUndoHistory(view: EditorView) {
-  view.dispatch({ effects: undoHistory.reconfigure([]) });
-  view.dispatch({ effects: undoHistory.reconfigure(history()) });
-}
-
 function MarkdownEditorBody({
-  handle, initialText, separator, initialLine, initialPlace, onChange, onSave, ariaLabel, hint, phrases, focusOnOpen = false,
+  handle, initialText, separator, initialLine, onChange, onSave, ariaLabel, hint, phrases, focusOnOpen = false,
   readOnly = false, className, extensions = [], onReadingBand, frontmatter = false, livePreview,
   sourceMode = false, readerPageId, onLibraryLink, navigationTarget, onScrollPosition,
 }: MarkdownEditorBodyProps) {
   const hintId = useId();
   const parentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const stopFollowing = useRef<(() => void) | undefined>(undefined);
   /* What this body opened with. MarkdownEditor keys its body by docKey, so a
      new document mounts a new body, which reads these again. The view opens
      with its phrases: a change of phrases redraws the whole view, which
      would drop the scroll to initialLine on its way. */
   const [opened] = useState(() => ({
-    text: wellFormed(initialText), separator, initialLine, initialPlace, focusOnOpen, phrases, extensions, frontmatter, livePreview, readerPageId, sourceMode,
+    text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases, extensions, frontmatter, livePreview, readerPageId, sourceMode,
   }));
   /* The text while no view holds it: the opening text before the view
-     mounts, which replaceText() may change, so the view opens on it, and the
-     last text after the view closes. */
+     mounts, and the last text after the view closes. */
   const detachedTextRef = useRef(opened.text);
   /* The toolbar's element, which CodeMirror holds as a top panel inside the
      editor's border while the editor is editable. */
@@ -681,6 +727,10 @@ function MarkdownEditorBody({
   const [widgets] = useState(createWidgetHost);
   /* The view reads the newest callbacks here, so a new one never rebuilds it. */
   const callbacksRef = useRef({ onChange, onSave, onReadingBand, onLibraryLink, onScrollPosition });
+  /* The phrases the view holds, which join() hands it again. Other ones would
+     redraw the whole view, and CodeMirror then calls no update listener, so
+     onChange would miss the join. */
+  const phrasesRef = useRef(opened.phrases);
   const previewRef = useRef<PreviewExtensions | undefined>(undefined);
   useLayoutEffect(() => {
     callbacksRef.current = { onChange, onSave, onReadingBand, onLibraryLink, onScrollPosition };
@@ -710,11 +760,13 @@ function MarkdownEditorBody({
       state: EditorState.create({
         doc: detachedTextRef.current,
         extensions: editorExtensions(opened.separator, opened.phrases, {
-          changed: text => callbacksRef.current.onChange(text),
+          changed: (text, cause) => callbacksRef.current.onChange(text, cause),
           save: () => callbacksRef.current.onSave(),
           geometryChanged: reportReadingBand,
         }, opened.extensions, opened.frontmatter, preview, opened.sourceMode),
       }),
+      /* An undo and a redo always come alone. */
+      dispatchTransactions: (transactions, target) => target.update(transactions.map(withJoinedWords)),
     });
     viewRef.current = view;
     if (opened.initialLine !== undefined) caretToLine(view, opened.initialLine);
@@ -730,7 +782,6 @@ function MarkdownEditorBody({
     view.scrollDOM.addEventListener('scroll', onScroll, { passive: true });
     reportReadingBand();
     return () => {
-      stopFollowing.current?.();
       cancelAnimationFrame(frame);
       view.scrollDOM.removeEventListener('scroll', onScroll);
       detachedTextRef.current = view.state.sliceDoc();
@@ -746,7 +797,7 @@ function MarkdownEditorBody({
     if (view && parserMode.get(view.state) !== parser) view.dispatch({ effects: parserMode.reconfigure(parser) });
   }, [frontmatter]);
 
-  /* Reconfigure drawing alone. A remount or a text replacement would
+  /* Reconfigure drawing alone. A remount or a change of the text would
      discard the user's selection and history, or count as a change. */
   useEffect(() => {
     const view = viewRef.current;
@@ -762,11 +813,6 @@ function MarkdownEditorBody({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    stopFollowing.current?.();
-    if (opened.initialPlace && opened.initialPlace === initialPlace) {
-      stopFollowing.current = restoreReadingPlace(view, opened.initialPlace);
-      return;
-    }
     if (line !== undefined) {
       view.dispatch({ effects: [
         EditorView.scrollIntoView(lineStart(view.state.doc, line), { y: 'start' }), flashLine.of(line),
@@ -783,7 +829,7 @@ function MarkdownEditorBody({
       });
       return () => { cancelled = true; };
     }
-  }, [line, top, visit, initialPlace, opened]);
+  }, [line, top, visit]);
 
   /* Declared after the view's effect, so each one fills its compartment right
      after the view is built, and again whenever its prop changes, keeping the
@@ -806,40 +852,31 @@ function MarkdownEditorBody({
   /* The view opened with the first render's phrases, which CodeMirror finds
      equal, so the view redraws only when they change. */
   useEffect(() => {
+    phrasesRef.current = phrases;
     viewRef.current?.dispatch({ effects: localPhrases.reconfigure(localWords(phrases)) });
   }, [phrases]);
 
   useImperativeHandle(handle, () => ({
     getText: () => viewRef.current?.state.sliceDoc() ?? detachedTextRef.current,
-    readingPlace: next => viewRef.current ? readingPlace(viewRef.current, next) : undefined,
-    replaceText: (text: string, options?: ReplaceTextOptions) => {
+    document: () => viewRef.current?.state.doc ?? null,
+    join: ({ changes, separator, effects = [] }: EditorJoin) => {
       const view = viewRef.current;
-      /* The handle exists from the layout phase, and the view only once its
-         effect runs, so a text replaced between them is the one it opens,
-         with a new history. */
-      if (!view) {
-        detachedTextRef.current = wellFormed(text);
-        return;
-      }
-      const insert = view.state.toText(wellFormed(text));
-      const { anchor, head } = view.state.selection.main;
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert },
-        /* A newer version can be shorter. Keep both ends and the direction
-           of the selection as far as the new text allows. */
-        selection: { anchor: Math.min(anchor, insert.length), head: Math.min(head, insert.length) },
-        /* So does the scroll place. The change maps every position to the
-           start, which would scroll the view to the first line. */
-        effects: view.scrollSnapshot(),
-        /* Typing just before or after stays a separate undo step. */
-        annotations: isolateHistory.of('full'),
-      });
-      if (options?.resetHistory) resetUndoHistory(view);
-      stopFollowing.current?.();
-      if (options?.place) stopFollowing.current = restoreReadingPlace(view, options.place);
+      if (!view) return false;
+      dispatchJoin(view, changes, [
+        lineBreaks.reconfigure(lineBreakRules(separator)),
+        /* CodeMirror leaves its special character placeholders where they are
+           when every change lies outside the text it draws, so one would
+           cover another character, or a line break, which throws. A new
+           configuration makes it find those characters again, and with the
+           same phrases it redraws no line. */
+        localPhrases.reconfigure(localWords(phrasesRef.current)),
+        ...effects,
+      ]);
+      return true;
     },
+    settled: () => viewRef.current?.plugin(compositionWait)?.settled() ?? Promise.resolve(),
+    keepPlace: () => (viewRef.current ? keepPlace(viewRef.current) : () => {}),
     revealLine: (line: number) => {
-      stopFollowing.current?.();
       const view = viewRef.current;
       if (!view) return;
       caretToLine(view, line);

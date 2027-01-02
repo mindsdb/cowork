@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { isolateHistory, redo, undo } from '@codemirror/commands';
-import { StateField, type ChangeSet, type Extension } from '@codemirror/state';
+import { StateField, Transaction, type ChangeSet, type ChangeSpec, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
+import { joinsVersion } from '../../components/markdown/editorJoin';
 import MarkdownEditor from '../../components/markdown/MarkdownEditor';
 import type { LineSeparator } from '../../components/markdown/markdownEditorText';
 import {
@@ -115,6 +116,31 @@ function type(view: EditorView, at: number, text: string) {
   act(() => view.dispatch({ changes: { from: at, insert: text }, userEvent: 'input.type' }));
 }
 
+/* A text with its caret or its paste's place marked by `^`. */
+function marked(text: string): { text: string; at: number } {
+  return { text: text.replace('^', ''), at: text.indexOf('^') };
+}
+
+/* Merges another writer's version into the text as the editor's join() does:
+   small changes outside the undo history, with no user event. */
+function join(view: EditorView, changes: ChangeSpec) {
+  act(() => view.dispatch({ changes, annotations: [Transaction.addToHistory.of(false), joinsVersion.of(true)] }));
+}
+
+/* Which line of the text each block line of a paste is drawn before or
+   after, in the text's order. */
+function drawnBeside(view: EditorView): string[] {
+  const { doc } = view.state;
+  const places: string[] = [];
+  for (const source of view.state.facet(EditorView.decorations)) {
+    const set = typeof source === 'function' ? source(view) : source;
+    set.between(0, doc.length, (from, to, { spec }) => {
+      if (spec.block === true && from === to) places.push(`${spec.side < 0 ? 'before' : 'after'} line ${doc.lineAt(from).number}`);
+    });
+  }
+  return places;
+}
+
 describe('pasting an image into a page', () => {
   it('uploads a pasted PNG once, shows Saving image while it uploads, then writes its link and its block at the paste', async () => {
     const { upload, answer } = heldUpload();
@@ -217,17 +243,6 @@ describe('pasting an image into a page', () => {
     type(view, view.state.doc.length, '.');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(view.state.sliceDoc()).toBe('Text more typing on.');
-  });
-
-  it('ends a held refusal whose line a change with no user event replaces, as Merge\'s whole-text swap does', async () => {
-    const { upload, answer } = heldUpload();
-    const view = renderEditor({ upload, text: 'Line one\nLine two' });
-    placeCaret(view, view.state.doc.length);
-    paste(view, [image('photo.png', 40 * KB)]);
-    await answer({ ok: false, refusal: 'unsupported' });
-    expect(screen.getByRole('alert')).toBeInTheDocument();
-    act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'New one\nLine one\nLine two' } }));
-    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('clears a refused image\'s line that arrives after the paste at the next paste', async () => {
@@ -422,7 +437,7 @@ describe('pasting an image into a page', () => {
     expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
   });
 
-  it('keeps a stored image\'s block on its link through a change with no user event that swaps the whole text, as Merge\'s does', async () => {
+  it('keeps a stored image\'s block on its link through a change with no user event that swaps the whole text, as a join can', async () => {
     const { upload, answer } = heldUpload();
     const view = renderEditor({ upload, text: 'Top\n\nMiddle\n' });
     placeCaret(view, 'Top\n\nMiddle'.length);
@@ -464,17 +479,17 @@ describe('pasting an image into a page', () => {
     expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
   });
 
-  it('drops a stored image\'s block when the user writes over exactly its link, and undo brings both back', async () => {
+  it('drops a stored image\'s block when the user writes over exactly its link\'s address, and undo brings both back', async () => {
     const { upload, answer } = heldUpload();
     const view = renderEditor({ upload, text: 'Text ' });
     placeCaret(view, 'Text '.length);
     paste(view, [image('a.png', KB)]);
     await answer({ ok: true, link: LINK });
     act(() => view.dispatch({
-      changes: { from: 'Text '.length, to: view.state.doc.length, insert: 'x' }, userEvent: 'input.type',
+      changes: { from: 'Text ![a]('.length, to: view.state.doc.length - 1, insert: 'x' }, userEvent: 'input.type',
       annotations: isolateHistory.of('full'),
     }));
-    expect(view.state.sliceDoc()).toBe('Text x');
+    expect(view.state.sliceDoc()).toBe('Text ![a](x)');
     expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
     act(() => { undo(view); });
     expect(view.state.sliceDoc()).toBe(`Text ![a](${LINK})`);
@@ -495,19 +510,42 @@ describe('pasting an image into a page', () => {
     expect(screen.getByText('a.png · pasted · 1 KB')).toBeInTheDocument();
   });
 
-  it('keeps a stored image\'s block on its link when the link lands inside a CRLF line of an LF file, which moves it', async () => {
+  it('brings a stored image\'s block back to its link on undo when the user deleted the link one character at a time', async () => {
+    const { upload, answer } = heldUpload();
+    /* The text above holds the link's first character too. */
+    const view = renderEditor({ upload, text: 'Done!\n\nSee this' });
+    placeCaret(view, view.state.doc.length);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    const end = view.state.doc.length;
+    act(() => {
+      for (let to = end; to > 'Done!\n\nSee this'.length; to -= 1) {
+        /* The first deletion starts an undo step of its own, apart from the paste. */
+        const annotations = to === end ? isolateHistory.of('before') : [];
+        view.dispatch({ changes: { from: to - 1, to }, userEvent: 'delete.backward', annotations });
+      }
+    });
+    expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
+    act(() => { undo(view); });
+    expect(screen.getByText('a.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(`See this![a](${LINK})`);
+  });
+
+  it('keeps each stored image\'s block on its link when the links land inside a CRLF line of an LF file, which moves them', async () => {
     const { upload, answer } = heldUpload();
     const view = renderEditor({ upload, text: 'a\r\nb' });
     /* The caret sits between the line's carriage return and its line feed. */
     placeCaret(view, 'a\r'.length);
-    paste(view, [image('x.png', KB)]);
+    paste(view, [image('x.png', KB), image('y.png', KB)]);
     await answer({ ok: true, link: LINK });
-    const link = `![x](${LINK})`;
-    expect(view.state.sliceDoc()).toBe(`a${link}\r\nb`);
-    expect(screen.getByText('x.png · pasted · 1 KB')).toBeInTheDocument();
-    act(() => view.dispatch({ changes: { from: 1, to: 1 + link.length } }));
-    expect(view.state.sliceDoc()).toBe('a\r\nb');
+    await answer({ ok: true, link: OTHER_LINK });
+    expect(view.state.sliceDoc()).toBe(`a![x](${LINK})\n![y](${OTHER_LINK})\r\nb`);
+    expect(screen.getByText('x.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(LINK);
+    expect(screen.getByText('y.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(OTHER_LINK);
+    /* The block goes with exactly its link's address. */
+    const from = 'a![x]('.length;
+    act(() => view.dispatch({ changes: { from, to: from + LINK.length } }));
     expect(screen.queryByText('x.png · pasted · 1 KB')).toBeNull();
+    expect(screen.getByText('y.png · pasted · 1 KB')).toBeInTheDocument();
   });
 
   it('moves the caret past the link it writes at the caret, so text typed after the answer follows the image', async () => {
@@ -614,6 +652,24 @@ describe('pasting an image into a page', () => {
     paste(view, [image('x.png', KB)]);
     await answer({ ok: true, link: LINK });
     expect(view.state.sliceDoc()).toBe(saved(`![x](${LINK})`));
+  });
+
+  /* The page's reader takes what follows a bare address, up to the next
+     space, as part of the address. */
+  it.each([
+    ['with a space before it after a web address', 'See https://example.test/run/1^', ' '],
+    ['with a space before it after a web address in the middle of a line', 'Www.example.test/run/1^ now', ' '],
+    ['with a space before it after the period that follows a web address', 'See http://localhost:3000.^', ' '],
+    ['with no space added after a web address and a space', 'See https://example.test/run/1 ^', ''],
+    ['with no space added after a link to a web address', 'See [the run](https://example.test/run/1)^', ''],
+  ])('writes the link %s', async (_what, source, space) => {
+    const { upload, answer } = heldUpload();
+    const { text, at } = marked(source);
+    const view = renderEditor({ upload, text });
+    placeCaret(view, at);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(source.replace('^', `${space}![a](${LINK})`));
   });
 
   it('leaves text pasted into an empty image to the editor, which writes it as the address', () => {
@@ -735,7 +791,7 @@ function besideBlock(view: EditorView, selector: string): 'before' | 'after' | '
 /* Draws lines `first` to `last` as one block in their place, as live
    preview draws a closed table, diagram or front matter. The block keeps to
    its own lines' text as live preview's parse does, so text written at its
-   edges stays outside it. */
+   edges stays outside it, and it goes when its lines do. */
 function drawnLines(first: number, last: number): Extension {
   const draw = (from: number, to: number): DecorationSet => Decoration.set(
     Decoration.replace({ widget: new DrawnBlock(), block: true }).range(from, to));
@@ -744,13 +800,369 @@ function drawnLines(first: number, last: number): Extension {
     update: (drawn, tr) => {
       let next = drawn;
       drawn.between(0, tr.startState.doc.length, (from, to) => {
-        next = draw(tr.changes.mapPos(from, 1), tr.changes.mapPos(to, -1));
+        const start = tr.changes.mapPos(from, 1);
+        const end = tr.changes.mapPos(to, -1);
+        next = start < end ? draw(start, end) : Decoration.none;
       });
       return next;
     },
     provide: field => EditorView.decorations.from(field),
   });
 }
+
+/* A block widget of another extension before line `number`, as CodeMirror's
+   `side` orders it. */
+function lineAbove(number: number, side: number): Extension {
+  return EditorView.decorations.compute(['doc'], state => (
+    Decoration.set(Decoration.widget({ widget: new DrawnBlock(), block: true, side }).range(state.doc.line(number).from))));
+}
+
+/* An edit at a line's end loses the line break after it when a block widget
+   is drawn after that line. happy-dom runs no browser editing, so these pin
+   where the lines of a paste are drawn, and library-editor.spec.ts types at
+   a pasted link's end in Chromium. */
+describe('where the lines of a paste are drawn', () => {
+  it.each([
+    ['above a blank line', 'One\n\nSee this^\n\nAfter', '\n', ['before line 4']],
+    ['above a line of text', 'See this^\nAfter', '\n', ['before line 2']],
+    ['above a line of text in a CRLF file', 'See this^\r\nAfter', '\r\n', ['before line 2']],
+    ['on the text\'s last line', 'One\nSee this^', '\n', ['after line 2']],
+    ['in an empty text', '^', '\n', ['after line 1']],
+  ] as const)('draws a stored image\'s block, and a refused image\'s line, before the next line or after the last, %s', async (_where, source, separator, places) => {
+    const { upload, answer } = heldUpload();
+    const { text, at } = marked(source);
+    const view = renderEditor({ upload, text, separator });
+    placeCaret(view, view.state.toText(text.slice(0, at)).length);
+    paste(view, [image('huge.png', 11 * MB)]);
+    expect(drawnBeside(view)).toEqual(places);
+    const line = view.state.doc.lineAt(view.state.selection.main.head).number;
+    expect(screen.getByRole('alert').previousElementSibling).toBe(view.contentDOM.querySelectorAll('.cm-line')[line - 1]);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    expect(drawnBeside(view)).toEqual(places);
+    expect(screen.getByText('a.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(`![a](${LINK})`);
+  });
+
+  it('draws each of two images\' blocks before the line after its own link', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'See this\n\nAfter' });
+    placeCaret(view, 'See this'.length);
+    paste(view, [image('a.png', KB), image('b.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    await answer({ ok: true, link: OTHER_LINK });
+    expect(drawnBeside(view)).toEqual(['before line 2', 'before line 3']);
+    expect(screen.getByText('a.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(`See this![a](${LINK})`);
+    expect(screen.getByText('b.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(`![b](${OTHER_LINK})`);
+  });
+
+  it('moves the block of an image on the last line before the line that Enter starts, and back when that line goes', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload });
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    expect(drawnBeside(view)).toEqual(['after line 1']);
+    const end = view.state.doc.length;
+    type(view, end, '\nMore');
+    expect(drawnBeside(view)).toEqual(['before line 2']);
+    act(() => view.dispatch({ changes: { from: end, to: view.state.doc.length }, userEvent: 'delete' }));
+    expect(drawnBeside(view)).toEqual(['after line 1']);
+  });
+
+  it.each([
+    ['above another block', 'Intro\n\n| a | b |\n|---|---|\n\nEnd', 'before line 5'],
+    ['that ends the text', 'Intro\n\n| a | b |\n|---|---|', 'after line 4'],
+  ])('draws the saving mark and the refusal of a drop under a drawn block %s beside the block', async (_where, text, place) => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text, phrases: libraryPagePhrases, more: [drawnLines(3, 4)] });
+    drop(view, [image('one.png', KB)], view.state.doc.line(4).to);
+    expect(drawnBeside(view)).toEqual([place]);
+    expect(besideBlock(view, '.cm-page-image-saving')).toBe('after');
+    await answer({ ok: false, refusal: 'unsupported' });
+    expect(drawnBeside(view)).toEqual([place]);
+    expect(besideBlock(view, '.cm-page-image-refused')).toBe('after');
+  });
+
+  it('draws the block of an image above everything another extension draws before the next line', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'See this\nAfter', more: [lineAbove(2, -100)] });
+    placeCaret(view, 'See this'.length);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    expect(besideBlock(view, '.cm-page-image-pasted')).toBe('before');
+  });
+
+  it('draws the refusal under one drawn block over the saving mark above the block right after it', async () => {
+    const { upload, answer } = heldUpload();
+    const text = '| a | b |\n|---|---|\n```mermaid\ngraph TD\n```\n\nEnd';
+    const view = renderEditor({ upload, text, phrases: libraryPagePhrases, more: [drawnLines(1, 2), drawnLines(3, 5)] });
+    drop(view, [image('one.png', KB)], view.state.doc.line(2).to);
+    drop(view, [image('two.png', KB)], view.state.doc.line(3).from);
+    await answer({ ok: false, refusal: 'unsupported' });
+    expect(Array.from(view.contentDOM.children, element => element.className).slice(0, 4)).toEqual([
+      'drawn-block', 'cm-page-image-refused', 'cm-page-image-saving', 'drawn-block',
+    ]);
+  });
+});
+
+describe('a version that joins the text around a paste', () => {
+  it.each([
+    ['at once', false],
+    ['after its upload', true],
+  ])('keeps the red line of an image refused %s, and the user\'s own change clears it', async (_when, uploads) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'One\n\nSee this\n\nAfter' });
+    placeCaret(view, 'One\n\nSee this'.length);
+    paste(view, [image('a.png', uploads ? KB : 11 * MB)]);
+    if (uploads) {
+      await answer({ ok: false, refusal: 'unsupported' });
+      act(() => { vi.advanceTimersByTime(REFUSAL_HOLD_MS); });
+    }
+    /* A paragraph above, words of the paste's own paragraph, a paragraph below. */
+    join(view, [
+      { from: 0, insert: 'New\n\n' },
+      { from: 'One\n\n'.length, to: 'One\n\nSee this'.length, insert: 'Look here' },
+      { from: view.state.doc.length, insert: '\n\nLast' },
+    ]);
+    expect(view.state.sliceDoc()).toBe('New\n\nOne\n\nLook here\n\nAfter\n\nLast');
+    expect(screen.getByRole('alert').previousElementSibling).toHaveTextContent('Look here');
+    type(view, 0, 'x');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  /* Each `text` marks the place of a paste whose image is still uploading,
+     and `joined` marks where its link must land. */
+  it.each<[string, string, ChangeSpec, string]>([
+    ['adds a paragraph above', 'One\n\nSee this^ now\n\nAfter', { from: 0, insert: 'New\n\n' }, 'New\n\nOne\n\nSee this^ now\n\nAfter'],
+    ['adds a paragraph below', 'See this^\n\nAfter', { from: 8, insert: '\n\nNew' }, 'See this^\n\nNew\n\nAfter'],
+    ['deletes a longer paragraph above', 'A long first paragraph\n\nHi^ now', { from: 0, to: 24 }, 'Hi^ now'],
+    ['deletes a longer paragraph below', 'Hi^ now\n\nA long last paragraph', { from: 6, to: 29 }, 'Hi^ now'],
+    ['changes words before it in its paragraph', 'See this^ now', { from: 0, to: 3, insert: 'Look at' }, 'Look at this^ now'],
+    ['changes words after it in its paragraph', 'See this^ now', { from: 9, to: 12, insert: 'today' }, 'See this^ today'],
+    ['rewrites the words right before it', 'See this^\n\nAfter', { from: 0, to: 8, insert: 'Look here' }, 'Look here^\n\nAfter'],
+    ['adds a heading over the line it starts', '^First words\n\nAfter', { from: 0, insert: '# Title\n\n' }, '# Title\n\n^First words\n\nAfter'],
+    ['adds a heading over the line it starts and changes that line\'s first word', '^First words', { from: 0, to: 5, insert: '# Title\n\nMore' }, '# Title\n\n^More words'],
+    ['adds a word before the line it starts', '^First words', { from: 0, insert: 'The ' }, '^The First words'],
+    ['adds a heading far over the line it starts and changes that line', 'One\n\n^First words', [{ from: 0, insert: '# Title\n\n' }, { from: 11, to: 16, insert: 'text' }], '# Title\n\nOne\n\n^First text'],
+    ['changes a line away from the empty line it is on', 'One\n^\nTwo\n\nEnd', { from: 10, to: 13, insert: 'Last' }, 'One\n^\nTwo\n\nLast'],
+    ['changes a line below the empty list item it is on', '- ^\n- two', { from: 5, insert: 'or ' }, '- ^\n- or two'],
+    ['breaks its line in two at its place', 'See this^ now', { from: 8, insert: '\nNew\n' }, 'See this^\nNew\n now'],
+    ['breaks its line in two before its place', 'One two^ three', { from: 3, insert: '\nNew' }, 'One\nNew two^ three'],
+    ['breaks its line into paragraphs at its place', 'See this^ now', { from: 8, insert: '\n\nNew\n\n' }, 'See this^\n\nNew\n\n now'],
+    ['breaks its line into paragraphs before its place', 'One two^ three', { from: 3, insert: '\n\nNew' }, 'One\n\nNew two^ three'],
+    ['changes the word right before it and adds a paragraph with it', 'See this^', { from: 4, to: 8, insert: 'that\n\nMore' }, 'See that^\n\nMore'],
+    ['writes its list item\'s last words over two lines', '- It ran and failed^\n- Next', { from: 13, to: 19, insert: 'stopped\n  as the disk was full' }, '- It ran and stopped\n  as the disk was full^\n- Next'],
+    ['writes the first words of the line it starts over two lines', 'One\n\n^It failed after the build', { from: 5, to: 14, insert: 'The run stopped\nand gave up' }, 'One\n\n^The run stopped\nand gave up after the build'],
+    ['adds a line of the same paragraph over the line it starts', '^First words', { from: 0, insert: 'New\n' }, 'New\n^First words'],
+    ['makes its line a heading', 'First^ words', { from: 0, insert: '## ' }, '## First^ words'],
+    ['makes its line an underlined heading', 'First^ words', { from: 11, insert: '\n---' }, 'First^ words\n---'],
+    ['makes its line a task', 'First^ words', { from: 0, insert: '- [ ] ' }, '- [ ] First^ words'],
+    ['makes its line a table row', 'First^ words', [{ from: 0, insert: '| ' }, { from: 11, insert: ' | b |\n|---|---|' }], '| First^ words | b |\n|---|---|'],
+  ])('writes the link at its place when the version %s', async (_what, source, changes, joined) => {
+    const { upload, answer } = heldUpload();
+    const { text, at } = marked(source);
+    const view = renderEditor({ upload, text });
+    placeCaret(view, at);
+    paste(view, [image('a.png', KB)]);
+    join(view, changes);
+    expect(view.state.sliceDoc()).toBe(marked(joined).text);
+    expect(screen.getByRole('status')).toHaveTextContent('Saving image…');
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(joined.replace('^', `![a](${LINK})`));
+    expect(screen.getByText('a.png · pasted · 1 KB')).toBeInTheDocument();
+  });
+
+  /* The deletion can take the line break before the line or the one after it. */
+  it.each([
+    ['before', '# Title\n\nSee this^\n\n```\ncode\n```', { from: 7, to: 17 }],
+    ['after', '# Title\n\nSee this^\n\n```\ncode\n```', { from: 9, to: 19 }],
+  ])('writes the links between blank lines when the version deletes their paragraph with the blank line %s it', async (_side, source, changes) => {
+    const { upload, answer } = heldUpload();
+    const { text, at } = marked(source);
+    const view = renderEditor({ upload, text });
+    placeCaret(view, at);
+    paste(view, [image('a.png', KB), image('b.png', KB)]);
+    join(view, changes);
+    expect(view.state.sliceDoc()).toBe('# Title\n\n```\ncode\n```');
+    await answer({ ok: true, link: LINK });
+    await answer({ ok: true, link: OTHER_LINK });
+    expect(view.state.sliceDoc()).toBe(`# Title\n\n![a](${LINK})\n![b](${OTHER_LINK})\n\n\`\`\`\ncode\n\`\`\``);
+  });
+
+  it('writes a paste\'s second link between blank lines when the version deletes the line of its first', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'One\n\n\n\n# Head' });
+    placeCaret(view, 'One\n\n'.length);
+    paste(view, [image('a.png', KB), image('b.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    const { from, to } = view.state.doc.line(3);
+    join(view, { from: from - 2, to });
+    expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
+    await answer({ ok: true, link: OTHER_LINK });
+    expect(view.state.sliceDoc()).toBe(`One\n\n![b](${OTHER_LINK})\n\n# Head`);
+  });
+
+  it.each<[string, string, string[], string[]]>([
+    ['rows', '\n| 3 | 4 |\n| 5 | 6 |', ['| 3 | 4 |', '| 5 | 6 |'], []],
+    ['a row and a paragraph', '\n| 3 | 4 |\n\nNew', ['| 3 | 4 |'], ['New', '']],
+    ['a paragraph', '\n\nNew', [], ['New', '']],
+  ])('writes the link of a drop under a table below the table when the version adds %s there', async (_what, insert, rows, after) => {
+    const { upload, answer } = heldUpload();
+    const table = ['| a | b |', '|---|---|', '| 1 | 2 |'];
+    const view = renderEditor({ upload, text: [...table, '', 'End'].join('\n'), phrases: libraryPagePhrases, more: [drawnLines(1, 3)] });
+    drop(view, [image('a.png', KB)], view.state.doc.line(3).to);
+    join(view, { from: view.state.doc.line(3).to, insert });
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe([...table, ...rows, '', `![a](${LINK})`, '', ...after, 'End'].join('\n'));
+  });
+
+  /* `saved` is the page's text at the end, with the link's place marked. */
+  it.each<[string, string, ChangeSpec, string]>([
+    ['writes a code block for its line', 'See this^\n\nAfter', { from: 0, to: 8, insert: '```\nsee\n```' }, '```\nsee\n```\n\n^\n\nAfter'],
+    ['writes a table for its line', 'Run it^\n\nAfter', { from: 0, to: 6, insert: '| a | b |\n|---|---|' }, '| a | b |\n|---|---|\n\n^\n\nAfter'],
+    ['writes a code block for the page\'s last line', 'Top\n\nRun it^', { from: 5, to: 11, insert: '```\nnpm start\n```' }, 'Top\n\n```\nnpm start\n```\n\n^'],
+    ['rewrites its paragraph\'s two lines', 'Aaa bbb^\nccc ddd\n\nAfter', { from: 0, to: 15, insert: 'Xxx yyy\nzzz www' }, 'Xxx yyy\nzzz www\n\n^\n\nAfter'],
+    ['puts its line in a code block', 'Run it^\n\nAfter', [{ from: 0, insert: '```\n' }, { from: 6, insert: '\n```' }], '```\nRun it\n```\n\n^\n\nAfter'],
+    ['puts the line it starts in a code block', '^Run it\n\nAfter', [{ from: 0, insert: '```\n' }, { from: 6, insert: '\n```' }], '```\nRun it\n```\n\n^\n\nAfter'],
+    ['puts the empty line it is on, and the lines around, in a code block', 'One\n\n^\n\nAfter', [{ from: 0, insert: '```\n' }, { from: 12, insert: '\n```' }], '```\nOne\n\n\n\nAfter\n```\n\n^'],
+    ['puts the empty line it is on, and the lines around, in a comment', 'One\n\n^\n\nAfter', [{ from: 0, insert: '<!--\n' }, { from: 12, insert: '\n-->' }], '<!--\nOne\n\n\n\nAfter\n-->\n\n^'],
+    ['puts the words around it in inline code', 'Run npm^ start now', [{ from: 4, insert: '`' }, { from: 13, insert: '`' }], 'Run `npm start` now\n\n^'],
+    ['deletes a code block above it and changes a word of its line', 'Top\n\n```\na1\n\na2\n```\n\nSee this log^\n\n```\nb1\n\nb2\n```\n',
+      [{ from: 5, to: 11, insert: 'See this new log' }, { from: 12, to: 15 }, { from: 19, to: 38 }], 'Top\n\nSee this new log\n\n```\nb1\n\nb2\n```\n\n^\n'],
+    ['writes a paragraph for its list item and the one above', 'Top\n\n- step and\n- ^a build\n', [{ from: 5, to: 11, insert: 'Next\nlog' }, { from: 15, to: 25, insert: ' the page' }],
+      'Top\n\nNext\nlog and the page\n\n^\n'],
+    ['makes the line it starts a heading', 'One\n\n^First words\n\nAfter', { from: 5, insert: '## ' }, 'One\n\n^\n\n## First words\n\nAfter'],
+    ['makes the line it starts a list item', '^First words\n\nAfter', { from: 0, insert: '- ' }, '^\n\n- First words\n\nAfter'],
+    ['makes the line it starts the first item of a list', '^First words\n\nAfter', [{ from: 0, insert: '10. ' }, { from: 11, insert: '\n11. More' }], '^\n\n10. First words\n11. More\n\nAfter'],
+    ['makes the line it starts a table row', '^See this\n\nAfter', [{ from: 0, insert: '| ' }, { from: 8, insert: ' | b |\n|---|---|' }], '^\n\n| See this | b |\n|---|---|\n\nAfter'],
+    ['writes a heading for the table whose first row it starts', '|^ a | b |\n|---|---|\n\nAfter', { from: 0, to: 19, insert: '## More' }, '## More\n\n^\n\nAfter'],
+    ['writes the empty page it is on', '^', [{ from: 0, insert: '# T\n' }, { from: 0, insert: '\nBody' }], '# T\n\nBody\n\n^'],
+    ['writes on the empty line it is on', 'One\n\n^', { from: 5, insert: 'New' }, 'One\n\nNew\n\n^'],
+    ['adds a paragraph over the empty line it is on', '^\nAfter', { from: 0, insert: 'New\n\n' }, 'New\n\n^\n\nAfter'],
+    ['adds a paragraph right over the empty line it is on', 'One\n^', { from: 3, insert: '\n\nNew' }, 'One\n\nNew\n\n^'],
+    ['adds a paragraph right over the line of spaces it is on', 'One\n  ^', { from: 3, insert: '\n\nNew' }, 'One\n\nNew\n  \n\n^'],
+    ['adds a paragraph right under the empty line it is on', 'One\n^', { from: 4, insert: '\nNew' }, 'One\n\n^\n\nNew'],
+    ['writes a paragraph for the list right under the empty line it is on', 'One\n^\n- two', { from: 5, to: 10, insert: 'New' }, 'One\n\n^\n\nNew'],
+    ['writes a section around the empty line it is on', 'One\n\n^', [{ from: 4, insert: '\n## Next' }, { from: 5, insert: '\nMore' }], 'One\n\n## Next\n\nMore\n\n^'],
+    ['writes a code block around the empty line it is on', 'One\n\n^', [{ from: 4, insert: '\n```\na' }, { from: 5, insert: '\nb\n```' }], 'One\n\n```\na\n\nb\n```\n\n^'],
+  ])('writes the link between blank lines, outside what the version wrote, when it %s', async (_what, source, changes, saved) => {
+    const { upload, answer } = heldUpload();
+    const { text, at } = marked(source);
+    const view = renderEditor({ upload, text });
+    placeCaret(view, at);
+    paste(view, [image('a.png', KB)]);
+    join(view, changes);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(saved.replace('^', `![a](${LINK})`));
+  });
+
+  it('writes the link under front matter that comes first once the version changes it and deletes the paragraph over it', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Intro\n\n---\ntitle: x\n---\n\nBody', frontmatter: true });
+    placeCaret(view, 'Intro'.length);
+    paste(view, [image('a.png', KB)]);
+    join(view, [{ from: 0, to: 7 }, { from: 18, to: 19, insert: 'y' }]);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`---\ntitle: y\n---\n\n![a](${LINK})\n\nBody`);
+  });
+
+  it('draws the mark of a paste, and its refusal, under the table the version writes for its line and under the rows of the next version', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Run it\n\nAfter' });
+    placeCaret(view, 'Run it'.length);
+    paste(view, [image('huge.png', 11 * MB), image('a.png', KB)]);
+    const table = '| a | b |\n|---|---|\n| 1 | 2 |';
+    join(view, { from: 0, to: 6, insert: table });
+    expect(drawnBeside(view)).toEqual(['before line 4', 'before line 4']);
+    join(view, { from: table.length, insert: '\n| 3 | 4 |' });
+    expect(drawnBeside(view)).toEqual(['before line 5', 'before line 5']);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`${table}\n| 3 | 4 |\n\n![a](${LINK})\n\nAfter`);
+  });
+
+  it.each<[string, string, ChangeSpec, string[]]>([
+    ['on the empty line it is on', 'One\n^', { from: 3, insert: '\n\nNew' }, []],
+    ['above the heading that the line it starts becomes', 'One\n\n^First words', { from: 5, insert: '## ' }, ['before line 3']],
+  ])('draws the mark of a paste where its link will go: %s', (_where, source, changes, places) => {
+    const { upload } = heldUpload();
+    const { text, at } = marked(source);
+    const view = renderEditor({ upload, text });
+    placeCaret(view, at);
+    paste(view, [image('a.png', KB)]);
+    join(view, changes);
+    expect(drawnBeside(view)).toEqual(places);
+    expect(screen.getByRole('status')).toHaveTextContent('Saving image…');
+  });
+
+  it('writes the link of a drop right under a drawn block that text follows when the version changes a line far from it', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: '$$\nx\n$$\nmore\n\nEnd', phrases: libraryPagePhrases, more: [drawnLines(1, 3)] });
+    drop(view, [image('a.png', KB)], view.state.doc.line(3).to);
+    join(view, { from: 14, to: 17, insert: 'Last' });
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`$$\nx\n$$\n\n![a](${LINK})\n\nmore\n\nLast`);
+  });
+
+  it('draws the mark of a drop under the text above once the version deletes the drawn block it was over', () => {
+    const { upload } = heldUpload();
+    const view = renderEditor({ upload, text: 'One\n\n| a | b |\n|---|---|', phrases: libraryPagePhrases, more: [drawnLines(3, 4)] });
+    drop(view, [image('a.png', KB)], view.state.doc.line(3).from);
+    expect(drawnBeside(view)).toEqual(['before line 3']);
+    join(view, { from: 3, to: view.state.doc.length });
+    expect(view.state.sliceDoc()).toBe('One');
+    expect(drawnBeside(view)).toEqual(['after line 1']);
+  });
+
+  it('keeps a stored image\'s block under its link, not under a copy above, and drops it with a link the version deletes', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'See this \n\nAfter' });
+    placeCaret(view, 'See this '.length);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    type(view, 0, `![a](${LINK})\n\n`);
+    join(view, { from: view.state.doc.length, insert: ' all' });
+    expect(screen.getByText('a.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(`See this ![a](${LINK})`);
+    act(() => { undo(view); });
+    join(view, [{ from: 0, insert: 'New\n\n' }, { from: 0, to: 3, insert: 'Look at' }]);
+    expect(screen.getByText('a.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(`Look at this ![a](${LINK})`);
+    const from = view.state.sliceDoc().indexOf('![a]');
+    join(view, { from, to: view.state.doc.lineAt(from).to });
+    expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
+  });
+
+  it('joins after the paste of an image at the page\'s end was undone, and redo brings the link and its block back', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'One\n\nSee this' });
+    placeCaret(view, 'One\n\nSee this'.length);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    act(() => { undo(view); });
+    join(view, { from: 0, insert: 'New\n\n' });
+    expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
+    act(() => { redo(view); });
+    expect(view.state.sliceDoc()).toBe(`New\n\nOne\n\nSee this![a](${LINK})`);
+    expect(screen.getByText('a.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(`See this![a](${LINK})`);
+  });
+
+  it('keeps undo alive when the user deletes a link and types before the version joins', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'One\n\nSee this' });
+    placeCaret(view, 'One\n\nSee this'.length);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    act(() => view.dispatch({
+      changes: { from: 'One\n\nSee this'.length, to: view.state.doc.length }, userEvent: 'delete',
+      annotations: isolateHistory.of('full'),
+    }));
+    type(view, 0, 'x');
+    join(view, { from: 0, insert: 'New\n\n' });
+    act(() => { undo(view); });
+    expect(view.state.sliceDoc()).toBe('New\n\nOne\n\nSee this');
+    act(() => { undo(view); });
+    expect(view.state.sliceDoc()).toBe(`New\n\nOne\n\nSee this![a](${LINK})`);
+    expect(screen.getByText('a.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(`See this![a](${LINK})`);
+  });
+});
 
 describe('dropping an image on a page', () => {
   it('stores an image dropped on the editor where it lands, not at the caret, and names it in the drop\'s words', async () => {

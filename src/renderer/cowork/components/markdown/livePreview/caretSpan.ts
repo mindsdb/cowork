@@ -1,6 +1,8 @@
 import { syntaxTree } from '@codemirror/language';
-import { StateEffect, StateField, type EditorSelection, type EditorState, type Transaction } from '@codemirror/state';
+import { EditorSelection, StateEffect, StateField, type EditorState, type Transaction } from '@codemirror/state';
 import { ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate } from '@codemirror/view';
+
+import { joinsVersion } from '../editorJoin';
 
 /* A span of the text, from one position to another, both counted as
    CodeMirror counts them: one per line break, whatever the separator. */
@@ -19,9 +21,9 @@ function movedByUser(tr: Transaction): boolean {
   return USER_EVENTS.some(event => tr.isUserEvent(event));
 }
 
-/* Whether one change replaces the whole text, as the editor's replaceText
-   does. The change maps every old position to the start, so a caret mapped
-   through it would land on the first block. */
+/* Whether one change replaces the whole text, as a join does with a version
+   that shares no line with it. The change maps every old position to the
+   start, so a caret mapped through it would land on the first block. */
 function replacesWholeText(tr: Transaction): boolean {
   let whole = false;
   tr.changes.iterChangedRanges((fromA, toA) => {
@@ -103,10 +105,14 @@ function selectionRanges(selection: EditorSelection): readonly CaretRange[] {
 /* Where the user last put the caret, one range per selection range, or null
    while the caret sits where code put it. Live preview reveals the marks and
    opens the blocks this touches, and nothing else, so opening the editor at a
-   line, the outline's revealLine and a merge's replaceText each leave every
-   mark hidden and every block closed. Edits that come with no user event
-   carry it along. A press of the main button moves it once the button comes
-   up (pointerGesture). */
+   line and the outline's revealLine each leave every mark hidden and every
+   block closed. Edits that come with no user event
+   carry it along as they carry the selection, so text that another writer
+   adds right after the caret draws as it reads. A join that sets a selection
+   keeps the caret with the user's place in the text: past what it adds at the
+   text's start, or at the start of the words that replace the selected ones.
+   So the user's caret goes there too. A press of the main button moves it
+   once the button comes up (pointerGesture). */
 export const userCaret = StateField.define<readonly CaretRange[] | null>({
   create: () => null,
   update(value, tr) {
@@ -117,9 +123,13 @@ export const userCaret = StateField.define<readonly CaretRange[] | null>({
       }
     }
     if (movedByUser(tr)) return selectionRanges(tr.state.selection);
-    if (tr.selection || replacesWholeText(tr)) return null;
+    if ((tr.selection && !tr.annotation(joinsVersion)) || replacesWholeText(tr)) return null;
     if (!value || !tr.docChanged) return value;
-    return value.map(range => ({ from: tr.changes.mapPos(range.from, -1), to: tr.changes.mapPos(range.to, 1) }));
+    if (tr.selection) return selectionRanges(tr.state.selection);
+    return value.map((range) => {
+      const { from, to } = EditorSelection.range(range.from, range.to).map(tr.changes);
+      return { from, to };
+    });
   },
 });
 

@@ -172,6 +172,7 @@
     },
     "signOffStarts": "Dar el visto bueno a {agent} e iniciar {next}",
     "replacesEdit": "La historia de usuario cambió mientras {agent} trabajaba. Al dar el visto bueno, la reemplazas por el plan, y esa versión se conserva en Versiones.",
+    "storyClash": "Una versión más reciente de la historia de usuario entra en conflicto con tu edición, así que Cowork no envió nada. Abre la historia de usuario, elige qué texto se queda y vuelve a intentarlo.",
     "storyUnsaved": "Tu edición de la historia de usuario no está guardada, así que Cowork no envió nada. Abre la historia de usuario para ver el motivo y vuelve a intentarlo.",
     "nextPicks": "Selección de {agent}: {picks}",
     "nextPicksTitle": "Selección de {agent}",
@@ -296,6 +297,8 @@
     },
     "todo": {
       "noteUnreadable": "No se pudo leer la nota de este pendiente. Inténtalo de nuevo.",
+      "noteClash": "Una versión más reciente de la nota de este pendiente entra en conflicto con tu edición, así que no se inició nada. Elige qué texto se queda y haz clic en Iniciar.",
+      "noteUnsaved": "Tu edición de la nota de este pendiente no está guardada, así que no se inició nada. Revisa la nota para ver el motivo y haz clic en Iniciar.",
       "modeChanged": "El modo de este pendiente cambió después de que la página lo mostrara, así que no se inició nada. Revisa el modo y haz clic en Iniciar."
     },
     "editInSkills": "Editar en Habilidades",
@@ -1602,7 +1605,8 @@
       "coordinator": "El coordinador no se inició, así que tus notas se quedan en la bandeja. Abre la página del coordinador para iniciarlo.",
       "coordinatorStarting": "El coordinador aún se está iniciando, así que tus notas se quedan en la bandeja. Vuelve a enviar cuando esté listo.",
       "coordinatorReplacing": "El coordinador se está reemplazando, así que tus notas se quedan en la bandeja. Termina el reemplazo en la página del coordinador y vuelve a enviar.",
-      "pageNewer": "Hay una versión más reciente de esta página pendiente, así que no se envió nada. Combínala primero y vuelve a enviar.",
+      "pageClash": "Una versión más reciente de esta página entra en conflicto con tu borrador, así que no se envió nada. Elige qué texto se queda y vuelve a enviar.",
+      "pageNewer": "Una versión más reciente de esta página aún no está fusionada con tu borrador, así que no se envió nada. Revisa el borrador y vuelve a enviar.",
       "pageUnsaved": "La página no se guardó, así que no se envió nada. Guárdala y vuelve a enviar.",
       "wordsChanged": "Las palabras de estas notas cambiaron en la página, así que no se envió nada."
     },
@@ -1733,7 +1737,8 @@
       "todo": "Pendiente"
     },
     "draft": {
-      "newer": "Hay una versión más reciente de esta página pendiente. Combínala primero y vuelve a intentarlo.",
+      "clash": "Una versión más reciente de esta página entra en conflicto con tu borrador, así que no se añadió nada. Elige qué texto se queda y vuelve a intentarlo.",
+      "newer": "Una versión más reciente de esta página aún no está fusionada con tu borrador, así que no se añadió nada. Revisa el borrador y vuelve a intentarlo.",
       "failed": "La página no se guardó, así que no se añadió nada. Inténtalo de nuevo."
     }
   },

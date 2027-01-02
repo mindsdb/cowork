@@ -47,6 +47,7 @@ import { INACTIVE_SESSION_STATES, type InboxSnapshot } from '../inbox/inboxModel
 import type { useAgentResume } from '../resume/AgentResume';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { ReaderTray } from './trayReader';
+import type { DraftSave } from './traySurface';
 import { hasOpenPageEdit, storeOpenPageEdit } from './PageEditor';
 import { readRenderedSource } from './renderedSource';
 import type { StoredBody } from './usePageSave';
@@ -169,11 +170,16 @@ export type TrayNotice =
   }
   | { kind: 'failed'; failure: TraySendFailure };
 
-/* Why an open edit of the page kept a send back: someone else's version
-   waits to be merged (`pageNewer`), or the page didn't save (`pageUnsaved`).
-   What goes to an agent quotes a version that holds the user's words. */
-export const STORE_FAILURES = ['pageNewer', 'pageUnsaved'] as const;
+/* Why an open edit of the page kept a send back: its draft clashes with
+   someone else's version (`pageClash`), such a version can't join the draft
+   yet (`pageNewer`), or the page didn't save (`pageUnsaved`). What goes to an
+   agent quotes a version that holds the user's words. */
+export const STORE_FAILURES = ['pageClash', 'pageNewer', 'pageUnsaved'] as const;
 export type StoreFailure = (typeof STORE_FAILURES)[number];
+
+const STORE_FAILURE_OF: Record<Exclude<DraftSave, 'saved'>, StoreFailure> = {
+  clash: 'pageClash', newer: 'pageNewer', failed: 'pageUnsaved',
+};
 
 /* A version of the page as its open edit stored it, and what its rendered
    text needs beside the body. */
@@ -181,13 +187,14 @@ interface StoredText extends StoredBody {
   attachmentName?: string;
 }
 
-/* The page's newest stored text once its open edit saved, null when no edit
-   of it is open, or why the edit's words aren't stored. */
+/* The page's newest stored text once its open edit saved, with any newer
+   version that was on its way into the draft, null when no edit of it is open,
+   or why the edit's words aren't stored. */
 export async function storeForSend(pageId: string): Promise<StoredText | null | StoreFailure> {
   const edit = await storeOpenPageEdit(pageId);
   if (!edit) return null;
   if (edit.save === 'saved') return edit.stored && { ...edit.stored, attachmentName: edit.attachmentName };
-  return edit.save === 'newer' ? 'pageNewer' : 'pageUnsaved';
+  return STORE_FAILURE_OF[edit.save];
 }
 
 /* What the tray couldn't do. Send to a coordinator that isn't running

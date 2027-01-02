@@ -142,6 +142,20 @@ describe('passage comments and replies in the Library margin', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each([
+    ['page_clash', 'A newer version of this page clashes with your draft, so nothing was sent.'],
+    ['page_newer', 'A newer version of this page isn’t merged into your draft yet, so nothing was sent.'],
+    ['page_unsaved', 'The page didn’t save, so nothing was sent.'],
+  ] as const)('says why an open edit of the page kept the reply back as %s, and keeps its words', async (result, words) => {
+    const api = actions();
+    vi.mocked(api.reply).mockResolvedValueOnce(result);
+    render(reader(tray(api)));
+    fireEvent.change(reply(), { target: { value: 'Any updates?' } });
+    fireEvent.click(button('Reply'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+    expect(reply()).toHaveValue('Any updates?');
+  });
+
   it('confirms a lost receipt with the original reply even after the list and page have advanced', async () => {
     const api = actions();
     vi.mocked(api.reply).mockResolvedValueOnce('unknown');

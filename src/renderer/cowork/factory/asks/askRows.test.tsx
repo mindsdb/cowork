@@ -17,7 +17,7 @@ import { forgetStopHereFailures } from './stopHereFailures';
 import type { CloseHandoff } from '../../../../shared/factory-contract';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
-import { saveOpenPageEdit } from '../library/PageEditor';
+import { hasOpenClash, saveOpenPageEdit } from '../library/PageEditor';
 
 const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
 const openSettings = vi.hoisted(() => vi.fn());
@@ -35,7 +35,7 @@ const host = vi.hoisted(() => ({
 }));
 vi.mock('../../../platform/host', async actual => ({ ...await actual<typeof import('../../../platform/host')>(), factoryLaunch: host }));
 
-vi.mock('../library/PageEditor', () => ({ saveOpenPageEdit: vi.fn(async () => true) }));
+vi.mock('../library/PageEditor', () => ({ hasOpenClash: vi.fn(() => false), saveOpenPageEdit: vi.fn(async () => true) }));
 
 beforeEach(() => {
   forgetStartRecords();
@@ -1016,18 +1016,22 @@ describe("a sign-off's row that says what it leads to", () => {
     expect(screen.getByRole('note')).toHaveTextContent(REPLACES);
   });
 
-  it("sends nothing while the user's edit of the User story can't save, and Retry saves it, then signs off", async () => {
-    vi.mocked(saveOpenPageEdit).mockResolvedValueOnce(false);
+  it.each([
+    ["can't save", false, /^Error Your edit of the User story isn’t saved, so Cowork sent nothing\./],
+    ['clashes with a newer version', true, /^Error A newer version of the User story clashes with your edit, so Cowork sent nothing\./],
+  ])("sends nothing while the user's edit of the User story %s, and Retry saves it, then signs off", async (_, clashes, words) => {
+    vi.mocked(saveOpenPageEdit).mockClear().mockResolvedValueOnce(false);
+    vi.mocked(hasOpenClash).mockReturnValueOnce(clashes);
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
     render(<InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { id: 'wi_1', work_kind: 'small_fix', notes_page_id: 'story-1' })] })}>
       <FactoryAskCards layout="rows" asks={[planSignOff()]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />
     </InboxSnapshotProvider>);
     await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Start build' }));
-    const error = await screen.findByRole('group', { name: /^Error Your edit of the User story isn’t saved, so Cowork sent nothing\./ });
+    const error = await screen.findByRole('group', { name: words });
     expect(onAnswer).not.toHaveBeenCalled();
     await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'sign_off', opened_seq: 16 }));
-    expect(vi.mocked(saveOpenPageEdit).mock.calls).toEqual([['story-1', { overNewer: true }], ['story-1', { overNewer: true }]]);
+    expect(vi.mocked(saveOpenPageEdit).mock.calls).toEqual([['story-1'], ['story-1']]);
   });
 
   /* WI-SendBack-Plan: Send back opens its note in a popover under it, not

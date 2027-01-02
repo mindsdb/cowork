@@ -9,29 +9,23 @@ import type { MergeClash } from './threeWayMerge';
 import { useVersionLabels } from './versionLabels';
 
 export interface DraftDiffProps {
-  /* The editor's text, as Merge read it. */
+  /* The editor's text as the diff opened. */
   draft: string;
-  /* The newer version Merge stopped on, as stored. */
+  /* The newer version it clashes with, as stored. */
   theirs: PageVersionDetail;
   /* The page's agent, which names the writer's `session` versions, and the
      writer's session. Another session's version names its own agent. */
   agent: string | null;
   writerSessionId: string | null;
-  clashes: MergeClash[];
+  clashes: readonly MergeClash[];
   onClose: () => void;
-  /* Drops the draft and opens the newer version. Passed while the draft
-     can't save over the plan the user signed off, so the user has a way on
-     from a clash that Merge can't settle. */
-  onDiscard?: () => void;
-  /* Back to the draft, which the page focuses while the clash shows. */
+  /* Back to the draft, which the page focuses as the diff opens. */
   backRef?: Ref<HTMLButtonElement>;
 }
 
-/* Where Merge stopped, in the editor's place: the draft on the left and the
-   newer version on the right, each clash marked on both sides. The line that
-   says so sits outside the page's status region, so it announces itself as
-   an alert when Merge stops. */
-export function DraftDiff({ draft, theirs, agent, writerSessionId, clashes, onClose, onDiscard, backRef }: DraftDiffProps) {
+/* An open clash as a diff, in the editor's place: the draft on the left and
+   the newer version on the right, each clash marked on both sides. */
+export function DraftDiff({ draft, theirs, agent, writerSessionId, clashes, onClose, backRef }: DraftDiffProps) {
   const { t } = useTranslation('factoryLibrary');
   const lineId = useId();
   const labels = useVersionLabels({ agent, writerSessionId });
@@ -40,7 +34,7 @@ export function DraftDiff({ draft, theirs, agent, writerSessionId, clashes, onCl
     before: clashes.map(clash => clash.draft),
     after: clashes.map(clash => clash.theirs),
   }), [clashes]);
-  function stoppedLine(): string {
+  function clashLine(): string {
     switch (theirs.actor.kind) {
       case 'session':
       case 'auto': return t('edit.clash.session', { writer: labels.who(theirs) });
@@ -52,12 +46,9 @@ export function DraftDiff({ draft, theirs, agent, writerSessionId, clashes, onCl
      and line 1 shows no change that no one can see. */
   const theirText = splitFileText(theirs.body_markdown).text;
   return <section aria-labelledby={lineId} className="flex min-h-0 flex-1 flex-col gap-2">
-    <EditNotice tone="warning" role="alert" actions={<>
-      <Button ref={backRef} size="sm" onClick={onClose}>{t('edit.clash.back')}</Button>
-      {onDiscard && <Button size="sm" onClick={onDiscard}>{t('edit.discard')}</Button>}
-    </>}>
-      <span id={lineId}>{stoppedLine()}</span>
-      {onDiscard && <span className="block">{t('edit.clash.copyFirst')}</span>}
+    <EditNotice tone="warning" role="alert"
+      actions={<Button ref={backRef} size="sm" onClick={onClose}>{t('edit.clash.back')}</Button>}>
+      <span id={lineId}>{clashLine()}</span>
     </EditNotice>
     <LibraryDiff before={{ label: t('edit.clash.yourDraft'), text: draft }}
       after={{ label: labels.side(theirs), text: theirText }} marks={marks} />

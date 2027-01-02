@@ -464,9 +464,11 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
     return true;
   }
 
-  const passage = usePassageSession(tray?.newSession ?? null, () => {
+  const passage = usePassageSession(tray?.newSession ?? null, toolbar ? version : undefined, () => {
     const words = surface.selection()?.words();
-    return words?.kind === 'stored' ? anchorOn(words.offsets) : null;
+    if (words?.kind === 'stored') return anchorOn(words.offsets);
+    const earlier = words?.earlier;
+    return earlier ? anchorFromRange(earlier.rendered, earlier.offsets, { page_id: pageId, version: earlier.version }) : null;
   });
   /* The words, trimmed, and where they show in the window. */
   const newSession = useNewSessionItem(passage.session, () => {

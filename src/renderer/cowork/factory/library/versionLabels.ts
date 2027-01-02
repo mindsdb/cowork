@@ -14,10 +14,11 @@ export function clockTime(timestamp: number): string {
   return new Date(timestamp).toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' });
 }
 
-/* When something happened: "2 min ago" within the hour, else its day and time. `t` reads factoryLibrary. */
+/* When something happened: "just now" within the minute, "2 min ago" within the hour, else its day and time. `t` reads factoryLibrary. */
 export function timeAgo(t: Translate, time: string, now: number, locale: string): string {
   const elapsed = now - Date.parse(time);
-  if (elapsed < HOUR) return t('history.minutesAgo', { count: Math.max(1, Math.floor(elapsed / MINUTE)) });
+  if (elapsed < MINUTE) return t('common.justNow', { ns: 'app' });
+  if (elapsed < HOUR) return t('history.minutesAgo', { count: Math.floor(elapsed / MINUTE) });
   return dayLabel(time, now, locale);
 }
 
@@ -35,7 +36,7 @@ export interface VersionLabels {
   side: (version: PageVersion) => string;
   /* When the version was saved, as `at` names its time. */
   when: (version: PageVersion, now: number) => string;
-  /* An ISO time: "1 min ago" within the hour, else as dayLabel writes it:
+  /* An ISO time: "just now", then "1 min ago" within the hour, else as dayLabel writes it:
      "today, 9:02 PM" later the same day, "Sat, Dec 12" one to six calendar
      days back, then "Dec 5". */
   at: (time: string, now: number) => string;

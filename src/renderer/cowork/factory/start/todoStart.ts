@@ -23,7 +23,7 @@ import type { LaunchResult } from '../../../../shared/factory-launch';
 import { sharedTranslator } from '../../../lib/i18n';
 import { getAskSnapshot, isAskReopened } from '../asks/useFactoryAsks';
 import { holdsRepositories } from '../inbox/startCardReopen';
-import { saveOpenPageEdit } from '../library/PageEditor';
+import { hasOpenClash, saveOpenPageEdit } from '../library/PageEditor';
 import { readPage } from '../library/pages';
 import { markWorkItemRead, patchWorkItem, type WorkItemPatch } from '../workItems';
 import { readFirstStart } from './firstStart';
@@ -63,10 +63,14 @@ export interface TodoStarted {
 
 /* The to-do's note, or null when the sidecar couldn't read it or no longer
    has it. An editor open on the note saves first, once each image pasted or
-   dropped into it has its link in the draft, and the save of one that just
-   closed ends first, so the work item takes the note the user sees. */
+   dropped into it has its link in the draft and a newer version on its way
+   has joined it, and the save of one that just closed ends first, so the work
+   item takes the note the user sees. Where the window still holds text the
+   note lacks, as while a clash is open, nothing starts. */
 async function readTodoNote(pageId: string, projectId: string, signal: AbortSignal): Promise<TodoNote | null> {
-  await saveOpenPageEdit(pageId);
+  if (!await saveOpenPageEdit(pageId)) {
+    throw new StartRequestError(t(hasOpenClash(pageId) ? 'startBox.todo.noteClash' : 'startBox.todo.noteUnsaved'));
+  }
   try {
     const page = await readPage(pageId, signal, projectId);
     return page ? { body: page.body_markdown, version: page.version } : null;

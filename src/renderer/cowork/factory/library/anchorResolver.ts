@@ -73,7 +73,8 @@ export const BLOCK_TAGS: ReadonlySet<string> = new Set([
 /* Text that is not the page's own words: a formula's screen-reader copy
    (KaTeX draws the visible one beside it), screen-reader-only notes, a code
    card's header (its language and a Copy label that reads "Copied" after a
-   click), the card's sideways-scroll note, and the reader's notices and controls. */
+   click), the card's sideways-scroll note, the reader's notices and controls,
+   and the editor's label on a block that a newer version changed. */
 const SKIPPED = [
   '.katex-mathml',
   '.sr-only',
@@ -82,6 +83,7 @@ const SKIPPED = [
   '.library-reader-notice',
   '.library-contents',
   '[data-passage-controls]',
+  '.library-changed__label',
 ].join(', ');
 
 const WORDS = /\S+/g;

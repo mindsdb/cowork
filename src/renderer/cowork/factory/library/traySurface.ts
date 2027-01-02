@@ -24,10 +24,12 @@ export interface PassagePlace {
 }
 
 /* The words a selection covers. `stored` words are in the surface's text,
-   and `draft` words only in what the user typed since. */
+   and `draft` words only in the open text. `earlier` is where the version
+   before the surface's text holds them, as in a paragraph that the newest
+   version changed and that still clashes. */
 export type SelectedWords =
   | { kind: 'stored'; offsets: TextRange }
-  | { kind: 'draft'; quote: string };
+  | { kind: 'draft'; quote: string; earlier?: SurfaceText & { offsets: TextRange } };
 
 export interface SurfaceSelection {
   box: SelectionBox;
@@ -47,9 +49,10 @@ export interface HeldWords {
   release(): void;
 }
 
-/* What the page's own save of a draft left. `newer`: someone else's version
-   waits to be merged, so nothing was saved. */
-export type DraftSave = 'saved' | 'newer' | 'failed';
+/* What the page's own save of a draft left. Nothing was saved where the draft
+   waits on an open clash with someone else's version (`clash`), or where such
+   a version can't join it yet (`newer`). */
+export type DraftSave = 'saved' | 'clash' | 'newer' | 'failed';
 
 export interface SurfaceFormats {
   pressed: ReadonlySet<MarkdownFormat>;

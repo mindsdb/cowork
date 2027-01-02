@@ -1,4 +1,4 @@
-/* Nine pages for the Library's Markdown editor in a real browser.
+/* Eleven pages for the Library's Markdown editor in a real browser.
    `?editor=findings` opens Clock test, a findings page Build saved last, at
    version 5. `?editor=note` opens a work item's note at version 2.
    `?editor=crlf` opens Line endings, 200 lines whose file starts with a byte
@@ -12,7 +12,10 @@
    code block and a small image, at version 1. `?editor=preview` opens Live
    preview, the page preview-page.ts holds, at version 1.
    `?editor=caret-board` opens Sync retries: two things to fix before
-   review, the page caret-board-page.ts holds, at version 1. The page,
+   review, the page caret-board-page.ts holds, at version 1.
+   `?editor=steps` opens Where the time goes, the long page steps-page.ts
+   holds, at version 1, and `?editor=story` opens the same text as a work
+   item's User story, which main.tsx mounts in a side column. The page,
    version list, version and save routes answer here as the sidecar does,
    main.tsx answers the page-file route from images-pages.ts, and
    `?proof=missing` answers every save as the sidecar answers a window
@@ -24,6 +27,7 @@ import { EditorView } from '@codemirror/view';
 import { LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES } from '../../src/shared/factory-contract';
 import { PREVIEW_FILE } from './preview-page';
 import { CARET_BOARD_BODY, CARET_BOARD_TITLE } from './caret-board-page';
+import { STEPS_BODY } from './steps-page';
 import type {
   PageActor, PageSave, PageSummary, PageVersion, PageVersionDetail, PageWriteResult, WrittenVersion,
 } from '../../src/renderer/cowork/factory/library/pages';
@@ -38,27 +42,25 @@ declare global {
   interface Window {
     /* Build saves a version, by default the head's body with its last
        paragraph changed and no summary, and the list announces it as its
-       stream does. */
-    agentSaves(body?: string, summary?: string): void;
+       stream does. The version builds on `base`, by default the head. */
+    agentSaves(body?: string, summary?: string, base?: number): void;
     /* The same, for an edit made outside Cowork. */
     outsideEdit(body?: string): void;
     /* Leave and reopen the page with the same stored versions and files. */
     closePage(): void;
     openPage(readOnly?: boolean): void;
-    /* A new read finds the file writable while its last version is open. */
+    /* A new read finds the file writable while its last version is open, or
+       finds that it takes no more saves while the editor is. */
     makeWritable(): void;
+    makeReadOnly(): void;
     /* Every save the window posted, in order, as the save route read it. */
     posts: PageSave[];
     failNextSave(failure: SaveFailureMode): void;
     /* The next save waits for releaseSave() before the route answers it. */
     holdNextSave(): void;
     releaseSave(): void;
-    /* The next read of one version answers 500. */
-    failNextVersionRead(): void;
-    /* Reads of one version wait for releaseVersionReads() before the route
-       answers them. */
-    holdVersionReads(): void;
-    releaseVersionReads(): void;
+    /* Reads of one version answer 500 until this is called with false. */
+    failVersionReads(fail: boolean): void;
     /* The size of each image the window posted to the pasted-image route, in order. */
     imagePosts: number[];
     /* The next pasted image waits for releaseImage() before the route answers it. */
@@ -71,6 +73,8 @@ declare global {
     /* Where the editor's main caret is: its line, counted from 1, and how far
        into that line it sits. */
     editorCaret(): EditorCaret;
+    /* How far down the window the row of the main caret starts, in pixels. */
+    caretTop(): number;
   }
 }
 
@@ -80,9 +84,8 @@ export interface EditorCaret {
 }
 
 export type EditorHooks = Pick<
-  Window, 'agentSaves' | 'outsideEdit' | 'posts' | 'failNextSave' | 'holdNextSave' | 'releaseSave' | 'failNextVersionRead'
-  | 'holdVersionReads' | 'releaseVersionReads' | 'imagePosts' | 'holdNextImage' | 'releaseImage' | 'editorText'
-  | 'editorCaret'
+  Window, 'agentSaves' | 'outsideEdit' | 'posts' | 'failNextSave' | 'holdNextSave' | 'releaseSave' | 'failVersionReads'
+  | 'imagePosts' | 'holdNextImage' | 'releaseImage' | 'editorText' | 'editorCaret' | 'caretTop'
 >;
 
 /* What the list shows after a version lands: the page's summary, and the
@@ -295,9 +298,31 @@ function caretBoardPage(): FixturePage {
   };
 }
 
+/* A page longer than its view, and the same text as a User story. */
+function stepsPage(): FixturePage {
+  return {
+    summary: {
+      ...LISTED, page_id: 'page-steps', kind: 'findings', title: 'Where the time goes', path: 'findings/steps.md',
+      writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null, work_item_title: null,
+    },
+    versions: [{ actor: BUILD, minutesAgo: HOUR, body: STEPS_BODY }],
+  };
+}
+
+function storyPage(): FixturePage {
+  return {
+    summary: {
+      ...LISTED, page_id: 'page-story', kind: 'user_story', title: 'Find where the time goes', path: 'notes/wi-15.md',
+      writer_session_id: null, writer_flow_agent: null, work_item_id: 'wi-15', work_item_title: 'Find where the time goes',
+    },
+    versions: [{ actor: YOU, minutesAgo: HOUR, body: STEPS_BODY }],
+  };
+}
+
 const PAGES = new Map<string, () => FixturePage>([
   ['findings', findingsPage], ['note', notePage], ['crlf', lineEndingsPage], ['login', loginPage], ['plan', planPage],
   ['image', imagePage], ['blocks', blocksPage], ['preview', previewPage], ['caret-board', caretBoardPage],
+  ['steps', stepsPage], ['story', storyPage],
 ]);
 
 /* The body with a sentence added to its last paragraph, keeping its line breaks. */
@@ -327,6 +352,13 @@ function editorCaret(): EditorCaret {
   const { head } = state.selection.main;
   const line = state.doc.lineAt(head);
   return { line: line.number, column: head - line.from };
+}
+
+function caretTop(): number {
+  const view = markdownEditor();
+  const row = view.coordsAtPos(view.state.selection.main.head);
+  if (!row) throw new Error('The caret has no place on screen');
+  return row.top;
 }
 
 /* The lowercase hex SHA-256 of the text's UTF-8 bytes, as the sidecar names a version's body. */
@@ -378,11 +410,9 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
   const listeners = new Set<ListListener>();
   const posts: PageSave[] = [];
   let nextFailure: SaveFailureMode | null = null;
-  let versionReadFails = false;
+  let versionReadsFail = false;
   let held: Promise<void> | null = null;
   let release: (() => void) | null = null;
-  let versionReadsHeld: Promise<void> | null = null;
-  let releaseVersionReads: (() => void) | null = null;
   const imagePosts: number[] = [];
   const storedImages = new Map<string, Blob>();
   let imageHeld: Promise<void> | null = null;
@@ -414,9 +444,9 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
   }
 
   /* Someone other than the window saves a version, and the list's stream names it. */
-  function savedElsewhere(actor: PageActor, sentence: string, body?: string, summary?: string) {
-    const base = head();
-    const saved = add(actor, body ?? withLastParagraphChanged(base.body_markdown, sentence), base.version, Date.now(), summary ?? null);
+  function savedElsewhere(actor: PageActor, sentence: string, body?: string, summary?: string, base = head().version) {
+    const text = body ?? withLastParagraphChanged(head().body_markdown, sentence);
+    const saved = add(actor, text, base, Date.now(), summary ?? null);
     announce({ version: saved.version, concurrent_with: null, concurrent_actor: null, actor_name: null });
   }
 
@@ -495,11 +525,7 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
     const [, number] = path.slice(base.length).match(/^\/versions\/(\d+)$/) ?? [];
     const found = versions.find(row => row.version === Number(number));
     if (method !== 'GET' || !found) return Response.json({ detail: 'not_found' }, { status: 404 });
-    if (versionReadsHeld) await versionReadsHeld;
-    if (versionReadFails) {
-      versionReadFails = false;
-      return Response.json({}, { status: 500 });
-    }
+    if (versionReadsFail) return Response.json({}, { status: 500 });
     const detail: PageVersionDetail = { ...found, sha256: await sha256(found.body_markdown) };
     return Response.json(detail);
   }
@@ -520,7 +546,7 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
       return () => { listeners.delete(listener); };
     },
     hooks: {
-      agentSaves: (body, summary) => savedElsewhere(BUILD, 'Checked again on the build host.', body, summary),
+      agentSaves: (body, summary, from) => savedElsewhere(BUILD, 'Checked again on the build host.', body, summary, from),
       outsideEdit: body => savedElsewhere(OUTSIDE, 'Edited in another app.', body),
       posts,
       failNextSave: failure => { nextFailure = failure; },
@@ -531,15 +557,7 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
         release?.();
         release = null;
       },
-      failNextVersionRead: () => { versionReadFails = true; },
-      holdVersionReads: () => {
-        versionReadsHeld = new Promise(resolve => { releaseVersionReads = resolve; });
-      },
-      releaseVersionReads: () => {
-        releaseVersionReads?.();
-        releaseVersionReads = null;
-        versionReadsHeld = null;
-      },
+      failVersionReads: fail => { versionReadsFail = fail; },
       imagePosts,
       holdNextImage: () => {
         imageHeld = new Promise(resolve => { releaseImage = resolve; });
@@ -550,6 +568,7 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
       },
       editorText,
       editorCaret,
+      caretTop,
     },
   };
 }

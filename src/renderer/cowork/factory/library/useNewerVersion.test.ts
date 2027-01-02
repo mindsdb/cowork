@@ -75,7 +75,7 @@ it('answers the newest version above the base', async () => {
   expect(result.current.newer).toEqual(version(7, 'external'));
 });
 
-it('answers the listed versions with their links, which Merge walks, and none before the first list answers', async () => {
+it('answers the listed versions with their links, which a join walks, and none before the first list answers', async () => {
   versions = [version(7, 'external'), { ...version(6), base_version: 4 }, version(5, 'user')];
   const held = holdLists();
   const { result } = watch();

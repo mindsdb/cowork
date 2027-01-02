@@ -5,6 +5,7 @@ import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap, runScopeHandlers, type DecorationSet } from '@codemirror/view';
 
+import { joinsVersion } from '../editorJoin';
 import { liveBlocks } from './blocks';
 import { caretRules, cursorIntoBlockDown, cursorIntoBlockUp } from './caretRules';
 import { userCaret } from './caretSpan';
@@ -24,7 +25,7 @@ function stateOf(doc: string): EditorState {
   return parsed(EditorState.create({ doc, extensions: extensions() }));
 }
 
-/* The state after code puts the caret at `pos`, as initialLine, revealLine and replaceText do. */
+/* The state after code puts the caret at `pos`, as initialLine and revealLine do. */
 function codeCaret(state: EditorState, pos: number): EditorState {
   return state.update({ selection: { anchor: pos } }).state;
 }
@@ -125,6 +126,24 @@ describe('a caret code puts down', () => {
     const next = codeCaret(state, tableFrom);
     expect(next.selection.main.head).toBe(after);
     expect(next.sliceDoc()).toBe(doc);
+  });
+});
+
+/* A join sets a selection only to keep the user's caret with the user's own
+   line, so it is no caret that code puts down. */
+describe('a caret a join moves', () => {
+  it.each<[string, string]>([
+    ['a table', '| a | b |\n| - | - |\n| 1 | 2 |\n\nEnd.\n'],
+    ['a heading\'s marks', '# Title\n\nEnd.\n'],
+  ])('stays at the start of its line before %s', (_name, doc) => {
+    const added = 'Theirs.\n\n';
+    const start = stateOf(doc).update({ selection: { anchor: 0 }, userEvent: 'select' }).state;
+    const joined = start.update({
+      changes: { from: 0, insert: added }, selection: { anchor: added.length }, annotations: joinsVersion.of(true),
+    }).state;
+    expect(joined.selection.main).toMatchObject({ anchor: added.length, head: added.length });
+    expect(joined.field(userCaret)).toEqual([{ from: added.length, to: added.length }]);
+    expect(typed(joined, 'r')).toBe(`${added}r${doc}`);
   });
 });
 

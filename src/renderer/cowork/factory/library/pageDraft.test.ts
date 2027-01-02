@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { purgeOrganizationScopedState } from '../../lib/accountLocalState';
-import type { PageDraft } from './pageDraft';
+import type { DraftClash, PageDraft } from './pageDraft';
 
 const flushLibraryDrafts = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', () => ({ flushLibraryDrafts }));
@@ -350,6 +350,84 @@ it('stores the list a draft names and reads it back', async () => {
   vi.resetModules();
   const nextWindow = await import('./pageDraft');
   expect(nextWindow.readPageDraft('pg_1')).toMatchObject({ listedIn: 'auth' });
+});
+
+const PARTS: DraftClash['parts'] = [
+  { theirs: { from: 1, to: 2 }, base: 'One line\n' },
+  /* A paragraph the version deleted, just before its line 3. */
+  { theirs: { from: 3, to: 2 }, base: 'Two lines\n' },
+];
+
+it('stores a clash in one write with the text and the base, reads it back, and drops it with the next draft that has none', async () => {
+  const written: string[] = [];
+  const real = localStorage;
+  stubSetItem((key, value) => {
+    written.push(value);
+    real.setItem(key, value);
+  });
+  drafts.movePageDraft(draft({ baseVersion: 6, clash: { version: 6, parts: PARTS } }));
+  expect(written).toHaveLength(1);
+  expect(JSON.parse(written[0])).toMatchObject({ text: 'One line\r\nTwo lines', clash: { version: 6, parts: PARTS } });
+  vi.resetModules();
+  const nextWindow = await import('./pageDraft');
+  expect(nextWindow.readPageDraft('pg_1')).toMatchObject({ baseVersion: 6, clash: { version: 6, parts: PARTS } });
+
+  drafts.movePageDraft(draft({ baseVersion: 6 }));
+  expect(JSON.parse(written[1])).not.toHaveProperty('clash');
+  expect(drafts.readPageDraft('pg_1')).not.toHaveProperty('clash');
+});
+
+it.each([
+  ['no clash at all', null],
+  ['the mark an earlier read left', 'damaged'],
+  ['no version', { parts: PARTS }],
+  ['a version that is no whole number', { version: 6.5, parts: PARTS }],
+  ['no parts', { version: 6 }],
+  ['parts that are no list', { version: 6, parts: 'One' }],
+  ['an empty list of parts', { version: 6, parts: [] }],
+  ['a part that is no object', { version: 6, parts: [null] }],
+  ['a part with no base', { version: 6, parts: [{ theirs: { from: 1, to: 2 } }] }],
+  ['a part with no lines', { version: 6, parts: [{ base: 'One' }] }],
+  ['a part whose lines are no range', { version: 6, parts: [{ theirs: null, base: 'One' }] }],
+  ['lines from before the first', { version: 6, parts: [{ theirs: { from: 0, to: 2 }, base: 'One' }] }],
+  ['half a line at the start', { version: 6, parts: [{ theirs: { from: 1.5, to: 2 }, base: 'One' }] }],
+  ['half a line at the end', { version: 6, parts: [{ theirs: { from: 1, to: 2.5 }, base: 'One' }] }],
+  ['lines that end before they start', { version: 6, parts: [{ theirs: { from: 3, to: 1 }, base: 'One' }] }],
+  ['parts out of order', { version: 6, parts: [...PARTS].reverse() }],
+])('keeps the text of a stored draft whose clash has %s, and says the clash is damaged', (_name, clash) => {
+  stored('cowork:library-page-draft:pg_1:6', { v: 1, text: 'Text', separator: '\n', bom: false, savedAt: 1, clash });
+  expect(drafts.readPageDraft('pg_1')).toMatchObject({ text: 'Text', clash: 'damaged' });
+});
+
+it.each(['race', 'joinedRace'] as const)('stores a %s in one write with the text and the base, reads it back, and drops it with the next draft that has none', async (field) => {
+  drafts.movePageDraft(draft({ baseVersion: 7, [field]: 6 }));
+  vi.resetModules();
+  const nextWindow = await import('./pageDraft');
+  expect(nextWindow.readPageDraft('pg_1')).toMatchObject({ baseVersion: 7, [field]: 6 });
+
+  drafts.movePageDraft(draft({ baseVersion: 7 }));
+  expect(JSON.parse(localStorage.getItem('cowork:library-page-draft:pg_1:7')!)).not.toHaveProperty(field);
+});
+
+it.each([
+  ['no number', '6'],
+  ['no whole number', 6.5],
+  ['no version at all', 0],
+  ['the version the draft is on', 7],
+  ['a version after the draft\'s', 8],
+])('keeps the text of a stored draft whose race names %s, and drops the race', (_name, race) => {
+  stored('cowork:library-page-draft:pg_1:7', { v: 1, text: 'Text', separator: '\n', bom: false, savedAt: 1, race, joinedRace: race });
+  const read = drafts.readPageDraft('pg_1');
+  expect(read).toMatchObject({ text: 'Text' });
+  expect(read).not.toHaveProperty('race');
+  expect(read).not.toHaveProperty('joinedRace');
+});
+
+it('reads this window\'s own draft over a stored one of the same time, as after a clash closed in full storage', () => {
+  drafts.movePageDraft(draft({ clash: { version: 3, parts: PARTS } }));
+  stubSetItem(() => { throw new DOMException('Full', 'QuotaExceededError'); });
+  drafts.movePageDraft(draft());
+  expect(drafts.readPageDraft('pg_1')).not.toHaveProperty('clash');
 });
 
 it('ignores a stored value that isn\'t JSON', () => {

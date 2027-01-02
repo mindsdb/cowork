@@ -2,6 +2,7 @@ import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState, Prec, Transaction, type Extension, type SelectionRange } from '@codemirror/state';
 import { EditorView, keymap, ViewPlugin, type Command, type ViewUpdate } from '@codemirror/view';
 
+import { joinsVersion } from '../editorJoin';
 import { openMarkdownHref, readerLinkKind } from '../markdownReader';
 import { findBlocks, pastBlocks, showsSource, type LiveBlock, type Tree } from './blocks';
 import { caretWaits, pointerGesture, pointerPress, pointerRelease, rangesTouch, userCaret } from './caretSpan';
@@ -13,10 +14,10 @@ import { previewLinks } from './widgetHost';
    text.
 
    - A caret code puts down, such as the editor's initialLine, the outline's
-     revealLine, a merge's replaceText or the caret a view opens with, moves
-     past every closed block that holds it, out of a hidden mark it sits
-     strictly inside, and past the hidden marks that start its line. A
-     caret in or just after a heading's hidden closing `##` moves before it.
+     revealLine or the caret a view opens with, moves past every closed block
+     that holds it, out of a hidden mark it sits strictly inside, and past
+     the hidden marks that start its line. A caret in or just after a
+     heading's hidden closing `##` moves before it.
    - A click before a line's first word, on a line whose marks hid when the
      press began, moves past those marks, as the reader's text starts there.
    - A press and a move that both stay in one closed block are a click on it.
@@ -80,9 +81,8 @@ function closesHeading(tree: Tree, line: { from: number; to: number }, range: Re
 /* Where a caret that code puts at `pos` goes: past every closed block that
    holds it, then before a heading's hidden closing `##` it sits in or just
    after, or to the end of any other hidden range it sits strictly inside,
-   such as a link's URL that replaceText's kept offset lands in, then past
-   the hidden marks at its line's start, such as an outline jump's caret
-   before a heading's `## `. */
+   such as a link's URL, then past the hidden marks at its line's start, such
+   as an outline jump's caret before a heading's `## `. */
 function codeCaretAt(state: EditorState, tree: Tree, blocks: readonly LiveBlock[], pos: number): number {
   const at = pastBlocks(state.doc, blocks, pos);
   const line = state.doc.lineAt(at);
@@ -229,9 +229,10 @@ function pointerSelection(state: EditorState, selection: EditorSelection): Edito
 
 /* Applies the caret rules to each transaction that sets a selection. A
    transaction with any other user event, such as typing or an arrow key,
-   keeps the selection it set. */
+   keeps the selection it set. So does a join, whose selection is the user's
+   own, moved only as far as the join's changes make it. */
 const caretFilter = /*@__PURE__*/ EditorState.transactionFilter.of((tr) => {
-  if (!tr.selection) return tr;
+  if (!tr.selection || tr.annotation(joinsVersion)) return tr;
   let selection: EditorSelection | null;
   if (tr.isUserEvent('select.pointer') && !tr.docChanged) {
     selection = pointerSelection(tr.startState, tr.selection);

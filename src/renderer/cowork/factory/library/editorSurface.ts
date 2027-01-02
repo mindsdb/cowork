@@ -12,6 +12,7 @@ import { EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/vie
 import {
   FORMAT_COMMANDS, holdsFormat, setTextStyle, textStyle, type MarkdownFormat, type TextStyle,
 } from '../../components/markdown/markdownCommands';
+import { drawnBlocks } from '../../components/markdown/livePreview/sourceRanges';
 import { readRenderedSegments, type TextRange } from './anchorResolver';
 import { holdPageEditFocus } from './pageEditFocus';
 import { documentText, readRenderedSource, renderedToSource, sourceToRendered, type RenderedSource, type SourceRange } from './renderedSource';
@@ -46,23 +47,19 @@ function mapRange(range: SourceRange, changes: ChangeDesc): SourceRange | null {
   return from < to ? { from, to } : null;
 }
 
-/* Whether a change replaces the whole text, as the editor's replaceText does. */
+/* Whether one change replaces the whole text. */
 function replacesAll(update: ViewUpdate): boolean {
   let all = false;
   update.changes.iterChangedRanges((from, to) => { if (from === 0 && to === update.startState.doc.length) all = true; });
   return all;
 }
 
-/* The block a widget draws in place of its source, or null. */
-function drawnBlock(view: EditorView, at: number): SourceRange | null {
+/* The block live preview draws in place of its source, or null. Another
+   extension's widget, such as a pasted image's or a clash's, stands beside
+   the text and draws none of it. */
+export function drawnBlock(view: EditorView, at: number): SourceRange | null {
   let found: SourceRange | null = null;
-  for (const given of view.state.facet(EditorView.decorations)) {
-    const decorations = typeof given === 'function' ? given(view) : given;
-    decorations.between(at, at, (from, to, { spec }) => {
-      const drawn = spec as { block?: boolean; widget?: unknown };
-      if (drawn.block && drawn.widget && from <= at && at <= to) found = { from, to };
-    });
-  }
+  view.state.facet(drawnBlocks)?.between(at, at, (from, to) => { found = { from, to }; });
   return found;
 }
 
@@ -76,6 +73,8 @@ export class EditorSurface implements TraySurface {
   readonly extension: Extension;
   private view: EditorView | null = null;
   private stored: StoredSource | null = null;
+  /* The version `stored` took the place of. */
+  private earlier: StoredSource | null = null;
   private map: { stored: StoredSource; map: SavedTextMap; since: ChangeDesc | null } | null = null;
   /* Where each passage of the stored text sits in its source. */
   private sources = new Map<string, SourceRange | null>();
@@ -230,6 +229,7 @@ export class EditorSurface implements TraySurface {
     const body = this.storedBody();
     if (!body) return null;
     if (this.stored?.version !== body.version || this.stored.body !== body.body) {
+      if (this.stored && this.stored.version !== body.version) this.earlier = this.stored;
       this.stored = { ...body, text: documentText(body.body), source: this.read(body.body) };
       this.sources = new Map();
     }
@@ -360,11 +360,10 @@ export class EditorSurface implements TraySurface {
     return range && !range.empty ? { from: range.from, to: range.to } : null;
   }
 
-  /* Where the stored text holds the draft's `range`. It compares the two
-     texts as they are now, since a note on the wrong words is worse than a
-     moment's work. */
-  private storedOffsets(range: SourceRange): TextRange | null {
-    const stored = this.storedSource();
+  /* Where a stored version, the newest by default, holds the draft's `range`.
+     It compares the two texts as they are now, since a note on the wrong words
+     is worse than a moment's work. */
+  private storedOffsets(range: SourceRange, stored = this.storedSource()): TextRange | null {
     if (!stored || !this.view) return null;
     const source = mapSavedText(stored.text, this.view.state.doc.toString()).toSaved(range);
     return source && sourceToRendered(stored.source, source);
@@ -376,7 +375,10 @@ export class EditorSurface implements TraySurface {
     const draft = this.read(state.doc.toString());
     const shown = sourceToRendered(draft, range);
     const quote = shown && draft.rendered.text.slice(shown.start, shown.end);
-    return quote ? { kind: 'draft', quote } : null;
+    if (!quote) return null;
+    const { earlier } = this;
+    const before = earlier && this.storedOffsets(range, earlier);
+    return { kind: 'draft', quote, ...(before && { earlier: { version: earlier.version, rendered: earlier.source.rendered, offsets: before } }) };
   }
 
   selection(): SurfaceSelection | null {

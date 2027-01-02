@@ -38,7 +38,7 @@
     "name": "Linear : {state}",
     "named": "Linear : {state} · {title}",
     "syncedTip": "Synchronisé {time}",
-    "outdatedTip": "Une version plus récente est disponible dans Linear. Enregistrez pour garder la vôtre à côté.",
+    "outdatedTip": "Une version plus récente est disponible dans Linear et n’est pas encore dans votre brouillon.",
     "offTip": "La synchronisation est désactivée",
     "pageChanged": "La page a changé après que vous avez approuvé l’importation.",
     "clickToRetry": "{reason} Cliquez pour réessayer.",
@@ -240,11 +240,11 @@
     "quietSaved": "Enregistré",
     "quietSaving": "Enregistrement…",
     "waitForMerge": "Non enregistré : une version plus récente est disponible",
+    "waitsOnClash": "Non enregistré : un conflit est à résoudre",
     "viewMarkdown": "Afficher le Markdown",
     "loadingEditor": "Chargement de l’éditeur…",
     "editorLabel": "Markdown",
     "hint": "Vous modifiez « {title} ». Appuyez sur Échap, puis sur Tab, pour quitter l’éditeur.",
-    "saved": "Enregistré, version {version}",
     "notSaved": "Non enregistré : {reason}",
     "restored": "Brouillon non enregistré restauré ({time}).",
     "discard": "Abandonner",
@@ -311,31 +311,56 @@
       "page_file_unreadable": "Cowork ne peut pas lire le fichier de la page",
       "page_file_too_large": "le fichier de la page est trop volumineux",
       "page_file_link": "le fichier de la page est un lien symbolique",
-      "user_story_signed": "ce texte ne contient pas le plan que vous avez validé. Fusionnez la version plus récente pour l’enregistrer",
+      "user_story_signed": "ce texte ne contient pas le plan que vous avez validé",
       "not_found": "la page n’existe plus",
       "invalid": "la bibliothèque a refusé le texte",
       "outdated": "la bibliothèque est plus ancienne que cette fenêtre et ne peut pas enregistrer les modifications",
       "unknown": "une erreur s’est produite"
     },
     "newer": {
-      "session": "{writer} a enregistré la version {version} pendant que vous modifiiez la page.",
-      "external": "Une modification en dehors de Cowork a enregistré la version {version} pendant que vous modifiiez la page.",
-      "externalSuspected": "Une modification en dehors de Cowork, peut-être par {writer}, a enregistré la version {version} pendant que vous modifiiez la page.",
-      "user": "Vous avez enregistré la version {version} pendant que vous modifiiez la page.",
       "showDiff": "Afficher les différences",
-      "merge": "Fusionner",
-      "mergeFailed": "Impossible de charger les versions à fusionner. Réessayez.",
-      "withFailure": "{saved} {failure}"
+      "mergeFailed": "Impossible de charger les versions à fusionner. Réessayez."
     },
     "clash": {
-      "session": "Fusion interrompue : vous et {writer} avez modifié les mêmes lignes. Chaque conflit est signalé.",
-      "external": "Fusion interrompue : vous et une modification en dehors de Cowork avez modifié les mêmes lignes. Chaque conflit est signalé.",
-      "user": "Fusion interrompue : votre brouillon et une autre version que vous avez enregistrée ont modifié les mêmes lignes. Chaque conflit est signalé.",
+      "opened": "Une version plus récente a modifié un paragraphe que vous avez aussi modifié. La page n’est pas enregistrée tant que vous n’avez pas choisi le texte à garder.",
+      "openedMore": "Une version plus récente a modifié un autre paragraphe que vous avez aussi modifié. {count, plural, one {# conflit est} other {# conflits sont}} à résoudre.",
+      "left": "{count, plural, one {Il reste # conflit} other {Il reste # conflits}} à résoudre. La page n’est pas enregistrée tant que vous n’avez pas choisi le texte à garder.",
+      "session": "Vous et {writer} avez modifié les mêmes lignes. Chaque conflit est signalé.",
+      "external": "Vous et une modification en dehors de Cowork avez modifié les mêmes lignes. Chaque conflit est signalé.",
+      "user": "Votre brouillon et une autre version que vous avez enregistrée ont modifié les mêmes lignes. Chaque conflit est signalé.",
       "back": "Retour au brouillon",
-      "copyFirst": "Copiez d’abord ce que vous voulez garder : « Abandonner » supprime votre brouillon et ouvre la version la plus récente.",
       "yourDraft": "Votre brouillon",
       "mark": "Conflit :"
     }
+  },
+  "join": {
+    "saved": {
+      "session": "{writer} a enregistré la version {version} pendant que vous écriviez.",
+      "external": "Une modification en dehors de Cowork a enregistré la version {version} pendant que vous écriviez.",
+      "externalSuspected": "Une modification en dehors de Cowork, peut-être par {writer}, a enregistré la version {version} pendant que vous écriviez.",
+      "user": "Vous avez aussi enregistré la version {version}."
+    },
+    "line": "{saved} {clash}",
+    "clash": {
+      "sections": "{count, plural, one {Sa modification dans {sections} est fusionnée, et sa modification de ce paragraphe est en conflit avec la vôtre.} other {Ses modifications dans {sections} sont fusionnées, et sa modification de ce paragraphe est en conflit avec la vôtre.}}",
+      "some": "Ses autres modifications sont fusionnées, et sa modification de ce paragraphe est en conflit avec la vôtre.",
+      "none": "Sa modification de ce paragraphe est en conflit avec la vôtre."
+    },
+    "yours": "Votre texte · non enregistré",
+    "showDiff": "Afficher les différences",
+    "keep": "Garder le vôtre",
+    "use": {
+      "session": "Prendre la version {writer}",
+      "external": "Prendre la modification externe",
+      "user": "Prendre la version {version}"
+    },
+    "removed": {
+      "session": "{writer} a supprimé ceci",
+      "external": "La modification externe a supprimé ceci",
+      "user": "La version {version} a supprimé ceci",
+      "you": "Vous avez supprimé ceci"
+    },
+    "changed": "{who}, {when} :"
   },
   "imagePage": {
     "changed": "Modifié : {date}",

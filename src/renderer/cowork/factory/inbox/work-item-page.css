@@ -298,6 +298,15 @@
   .factory-wi__panel .factory-answer > :last-child:empty { display: none; }
   .factory-wi__panel .factory-answer > .factory-answer__details { grid-column: 4; grid-row: 2; }
 }
+/* The parts that scroll, each in its own layout. The text for screen readers
+   in them is absolute, so without a position here it would lengthen the app's
+   panel around the page, and centering a comment would scroll the whole page
+   out of place. */
+.factory-wi__body,
+.factory-wi__panel,
+.factory-wi__side {
+  position: relative;
+}
 /* The side scrolls Overview's document and the rest under it as one. */
 .factory-wi__side {
   display: flex;

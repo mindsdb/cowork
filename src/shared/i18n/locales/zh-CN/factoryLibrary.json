@@ -38,7 +38,7 @@
     "name": "Linear：{state}",
     "named": "Linear：{state} · {title}",
     "syncedTip": "{time}同步",
-    "outdatedTip": "Linear 中有更新的版本。保存后，你的版本会保留在旁边。",
+    "outdatedTip": "Linear 中有更新的版本，尚未合并到你的草稿中。",
     "offTip": "同步已关闭",
     "pageChanged": "你批准上传后，页面发生了更改。",
     "clickToRetry": "{reason}点击重试。",
@@ -240,11 +240,11 @@
     "quietSaved": "已保存",
     "quietSaving": "正在保存…",
     "waitForMerge": "未保存：有更新的版本可用",
+    "waitsOnClash": "未保存：有冲突待解决",
     "viewMarkdown": "查看 Markdown",
     "loadingEditor": "正在加载编辑器…",
     "editorLabel": "Markdown",
     "hint": "正在编辑“{title}”。要离开编辑器，请按 Esc 键，然后按 Tab 键。",
-    "saved": "已保存，版本 {version}",
     "notSaved": "未保存：{reason}",
     "restored": "已恢复 {time} 的未保存草稿。",
     "discard": "放弃",
@@ -311,31 +311,56 @@
       "page_file_unreadable": "Cowork 无法读取页面的文件",
       "page_file_too_large": "页面的文件过大",
       "page_file_link": "页面的文件是符号链接",
-      "user_story_signed": "此文本不包含你签核的计划。请合并较新的版本后再保存",
+      "user_story_signed": "此文本不包含你签核的计划",
       "not_found": "页面已不存在",
       "invalid": "资料库拒绝了该文本",
       "outdated": "资料库的版本早于此窗口，无法保存更改",
       "unknown": "出了点问题"
     },
     "newer": {
-      "session": "你编辑期间，{writer} 保存了版本 {version}。",
-      "external": "你编辑期间，Cowork 外部的编辑保存了版本 {version}。",
-      "externalSuspected": "你编辑期间，Cowork 外部的编辑保存了版本 {version}，可能由 {writer} 修改。",
-      "user": "你在编辑期间保存了版本 {version}。",
       "showDiff": "查看差异",
-      "merge": "合并",
-      "mergeFailed": "无法加载要合并的版本。请重试。",
-      "withFailure": "{saved}{failure}"
+      "mergeFailed": "无法加载要合并的版本。请重试。"
     },
     "clash": {
-      "session": "合并已停止：你和 {writer} 更改了相同的行。每处冲突都已标出。",
-      "external": "合并已停止：你和 Cowork 外部的编辑更改了相同的行。每处冲突都已标出。",
-      "user": "合并已停止：你的草稿和你的另一次保存更改了相同的行。每处冲突都已标出。",
+      "opened": "较新的版本更改了你也更改过的段落。在你选择保留哪段文字之前，页面不会保存。",
+      "openedMore": "较新的版本更改了另一段你也更改过的段落。有 {count, plural, other {# 处}}冲突待解决。",
+      "left": "还剩 {count, plural, other {# 处}}冲突待解决。在你选择保留哪段文字之前，页面不会保存。",
+      "session": "你和 {writer} 更改了相同的行。每处冲突都已标出。",
+      "external": "你和 Cowork 外部的编辑更改了相同的行。每处冲突都已标出。",
+      "user": "你的草稿和你的另一次保存更改了相同的行。每处冲突都已标出。",
       "back": "返回草稿",
-      "copyFirst": "请先复制要保留的内容：“放弃”会丢弃你的草稿并打开最新版本。",
       "yourDraft": "你的草稿",
       "mark": "冲突："
     }
+  },
+  "join": {
+    "saved": {
+      "session": "你输入期间，{writer} 保存了版本 {version}。",
+      "external": "你输入期间，Cowork 外部的编辑保存了版本 {version}。",
+      "externalSuspected": "你输入期间，Cowork 外部的编辑保存了版本 {version}，可能由 {writer} 修改。",
+      "user": "你还保存了版本 {version}。"
+    },
+    "line": "{saved}{clash}",
+    "clash": {
+      "sections": "{count, plural, other {它对 {sections} 的更改已合并，但它对本段的更改与你的更改冲突。}}",
+      "some": "它的其他更改已合并，但它对本段的更改与你的更改冲突。",
+      "none": "它对本段的更改与你的更改冲突。"
+    },
+    "yours": "你的文本 · 未保存",
+    "showDiff": "查看差异",
+    "keep": "保留你的文本",
+    "use": {
+      "session": "使用 {writer} 的版本",
+      "external": "使用外部编辑",
+      "user": "使用版本 {version}"
+    },
+    "removed": {
+      "session": "{writer} 删除了这段内容",
+      "external": "外部编辑删除了这段内容",
+      "user": "版本 {version} 删除了这段内容",
+      "you": "你删除了这段内容"
+    },
+    "changed": "{who}，{when}："
   },
   "imagePage": {
     "changed": "更改时间：{date}",

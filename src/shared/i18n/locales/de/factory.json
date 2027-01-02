@@ -172,6 +172,7 @@
     },
     "signOffStarts": "„{agent}“ freigeben und „{next}“ starten",
     "replacesEdit": "Die User Story hat sich geändert, während „{agent}“ gearbeitet hat. Mit der Freigabe wird sie durch den Plan ersetzt, und diese Version bleibt unter „Versionen“ erhalten.",
+    "storyClash": "Eine neuere Version der User Story steht im Konflikt mit Ihrer Änderung, deshalb hat Cowork nichts gesendet. Öffnen Sie die User Story, wählen Sie, welcher Text bleibt, und versuchen Sie es dann erneut.",
     "storyUnsaved": "Ihre Änderung an der User Story ist nicht gespeichert, deshalb hat Cowork nichts gesendet. Öffnen Sie die User Story, um den Grund zu sehen, und versuchen Sie es dann erneut.",
     "nextPicks": "Auswahl für „{agent}“: {picks}",
     "nextPicksTitle": "Auswahl für „{agent}“",
@@ -296,6 +297,8 @@
     },
     "todo": {
       "noteUnreadable": "Die Notiz dieses To-dos konnte nicht gelesen werden. Versuchen Sie es erneut.",
+      "noteClash": "Eine neuere Version der Notiz dieses To-dos steht im Konflikt mit Ihrer Änderung, daher wurde nichts gestartet. Wählen Sie, welcher Text bleibt, und klicken Sie dann auf „Starten“.",
+      "noteUnsaved": "Ihre Änderung an der Notiz dieses To-dos ist nicht gespeichert, daher wurde nichts gestartet. Sehen Sie in der Notiz nach dem Grund und klicken Sie dann auf „Starten“.",
       "modeChanged": "Der Modus dieses To-dos hat sich geändert, nachdem die Seite ihn angezeigt hat, daher wurde nichts gestartet. Prüfen Sie den Modus und klicken Sie dann auf „Starten“."
     },
     "editInSkills": "In Skills bearbeiten",
@@ -1602,7 +1605,8 @@
       "coordinator": "Der Koordinator ist nicht gestartet, daher bleiben Ihre Notizen in der Ablage. Öffnen Sie die Seite des Koordinators, um ihn zu starten.",
       "coordinatorStarting": "Der Koordinator startet noch, daher bleiben Ihre Notizen in der Ablage. Senden Sie erneut, sobald er bereit ist.",
       "coordinatorReplacing": "Der Koordinator wird ersetzt, daher bleiben Ihre Notizen in der Ablage. Schließen Sie den Austausch auf der Seite des Koordinators ab und senden Sie dann erneut.",
-      "pageNewer": "Eine neuere Version dieser Seite wartet, daher wurde nichts gesendet. Führen Sie sie zuerst zusammen und senden Sie dann erneut.",
+      "pageClash": "Eine neuere Version dieser Seite steht im Konflikt mit Ihrem Entwurf, daher wurde nichts gesendet. Wählen Sie, welcher Text bleibt, und senden Sie dann erneut.",
+      "pageNewer": "Eine neuere Version dieser Seite ist noch nicht mit Ihrem Entwurf zusammengeführt, daher wurde nichts gesendet. Prüfen Sie den Entwurf und senden Sie dann erneut.",
       "pageUnsaved": "Die Seite wurde nicht gespeichert, daher wurde nichts gesendet. Speichern Sie sie und senden Sie dann erneut.",
       "wordsChanged": "Der Wortlaut dieser Notizen hat sich auf der Seite geändert, daher wurde nichts gesendet."
     },
@@ -1733,7 +1737,8 @@
       "todo": "To-do"
     },
     "draft": {
-      "newer": "Eine neuere Version dieser Seite wartet. Führen Sie sie zuerst zusammen und versuchen Sie es dann erneut.",
+      "clash": "Eine neuere Version dieser Seite steht im Konflikt mit Ihrem Entwurf, daher wurde nichts hinzugefügt. Wählen Sie, welcher Text bleibt, und versuchen Sie es dann erneut.",
+      "newer": "Eine neuere Version dieser Seite ist noch nicht mit Ihrem Entwurf zusammengeführt, daher wurde nichts hinzugefügt. Prüfen Sie den Entwurf und versuchen Sie es dann erneut.",
       "failed": "Die Seite wurde nicht gespeichert, daher wurde nichts hinzugefügt. Versuchen Sie es erneut."
     }
   },

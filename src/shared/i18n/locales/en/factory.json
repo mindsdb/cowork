@@ -172,6 +172,7 @@
     },
     "signOffStarts": "Sign off {agent} and start {next}",
     "replacesEdit": "The User story changed while {agent} worked. Signing off replaces it with the plan, and that version stays in Versions.",
+    "storyClash": "A newer version of the User story clashes with your edit, so Cowork sent nothing. Open the User story and choose which text stays, then try again.",
     "storyUnsaved": "Your edit of the User story isn’t saved, so Cowork sent nothing. Open the User story to see why, then try again.",
     "nextPicks": "{agent}’s picks: {picks}",
     "nextPicksTitle": "{agent}’s picks",
@@ -296,6 +297,8 @@
     },
     "todo": {
       "noteUnreadable": "Couldn’t read this to-do’s note. Try again.",
+      "noteClash": "A newer version of this to-do’s note clashes with your edit, so nothing started. Choose which text stays, then click Start.",
+      "noteUnsaved": "Your edit of this to-do’s note isn’t saved, so nothing started. Check the note to see why, then click Start.",
       "modeChanged": "This to-do’s Mode changed after the page showed it, so nothing started. Check the Mode, then click Start."
     },
     "editInSkills": "Edit in Skills",
@@ -1602,7 +1605,8 @@
       "coordinator": "The coordinator didn’t start, so your notes stay in the tray. Open the coordinator’s page to start it.",
       "coordinatorStarting": "The coordinator is still starting, so your notes stay in the tray. Send again once it’s ready.",
       "coordinatorReplacing": "The coordinator is being replaced, so your notes stay in the tray. Finish the replacement on the coordinator’s page, then send again.",
-      "pageNewer": "A newer version of this page waits, so nothing was sent. Merge it first, then send again.",
+      "pageClash": "A newer version of this page clashes with your draft, so nothing was sent. Choose which text stays, then send again.",
+      "pageNewer": "A newer version of this page isn’t merged into your draft yet, so nothing was sent. Check the draft, then send again.",
       "pageUnsaved": "The page didn’t save, so nothing was sent. Save it, then send again.",
       "wordsChanged": "These notes’ words changed on the page, so nothing was sent."
     },
@@ -1733,7 +1737,8 @@
       "todo": "To-do"
     },
     "draft": {
-      "newer": "A newer version of this page waits. Merge it first, then try again.",
+      "clash": "A newer version of this page clashes with your draft, so nothing was added. Choose which text stays, then try again.",
+      "newer": "A newer version of this page isn’t merged into your draft yet, so nothing was added. Check the draft, then try again.",
       "failed": "The page didn’t save, so nothing was added. Try again."
     }
   },

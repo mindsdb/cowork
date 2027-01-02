@@ -143,7 +143,7 @@ function openedMenu(tr: Transaction): BlockMenu | null {
 /* The open menu after a transaction, or null once it closes: when the caret
    leaves the end of the "/" line, when a range is selected, when the "/"
    goes, when anything but typing or deleting changes that line, such as an
-   undo or a merge's replaceText, and when an image is pasted on it. */
+   undo or a join, and when an image is pasted on it. */
 function keptMenu(menu: BlockMenu, tr: Transaction): BlockMenu | null {
   if (!tr.docChanged && !tr.selection) {
     return awaitsImageLink(tr.state, menu.from, tr.newDoc.lineAt(menu.from).to) ? null : menu;

@@ -624,8 +624,8 @@ describe('the side bar', () => {
     let version = 1;
     const fetch = vi.mocked(authFetch);
     const original = fetch.getMockImplementation()!;
-    /* Each version builds on the one before it, so Overview's open document
-       takes a newer version in by itself (followsNewer). */
+    /* Each version builds on the one before it, so it joins Overview's open
+       document by itself. */
     const saved = (number: number): PageVersion => ({ page_id: 'note-2', version: number, sha256: 'sha-' + number,
       base_version: number > 1 ? number - 1 : null, actor: { kind: 'user', id: 'owner' }, summary: null, restored_from: null,
       created_at: '2026-12-04T11:00:00Z' });

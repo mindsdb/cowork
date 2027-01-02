@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { firstAgentFor, WORK_KINDS, type FactorySkillPreview, type StartOwnPicks, type WorkItemMode, type WorkItemSuggestion, type WorkKind } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
@@ -46,6 +46,7 @@ vi.mock('../coordinator/askCoordinator', () => ({ askCoordinator: vi.fn() }));
 
 import { authFetch } from '../../api';
 import { checksTab, openDetails } from '../asks/askRowsTesting';
+import { clearPageDraft, movePageDraft } from '../library/pageDraft';
 import { forgetSpawnChecks } from '../start/spawnChecks';
 import { forgetStartRecords, startRecordOf, startSends } from '../start/startRecord';
 import { askCoordinator } from '../coordinator/askCoordinator';
@@ -1751,6 +1752,29 @@ describe('the first agent’s card on a to-do', () => {
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  });
+
+  it('says that the user’s edit of the note clashes with a newer version, starts nothing, and starts once it no longer does', async () => {
+    const others = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => (new URL(String(url)).pathname.endsWith('/library/pages/note-31')
+      ? Response.json({ page_id: 'note-31', project_id: 'p1', version: 2, head_version: 2, body_markdown: 'Build’s note.\n', file_state: 'ok' })
+      : others(url, init)));
+    movePageDraft({ pageId: 'note-31', baseVersion: 2, text: 'My note.\n', separator: '\n', bom: false, savedAt: Date.now(),
+      clash: { version: 2, parts: [{ theirs: { from: 1, to: 1 }, base: 'The note.\n' }] } });
+    onTestFinished(() => clearPageDraft('note-31'));
+    render(page({ notes_page_id: 'note-31' }));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    expect(await within(card()).findByRole('alert')).toHaveTextContent(
+      'A newer version of this to-do’s note clashes with your edit, so nothing started. Choose which text stays, then click Start.');
+    expect(creates).toEqual([]);
+    expect(answer).not.toHaveBeenCalled();
+    clearPageDraft('note-31');
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(creates).toEqual([expect.objectContaining({ text: 'Build’s note.\n', note_base_version: 2 })]);
+    expect(within(card()).queryByRole('alert')).toBeNull();
   });
 
   it('stays the same card once its ask opens, which Start then answers with no Create', async () => {

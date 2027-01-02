@@ -12,7 +12,7 @@ import { resolveFindingsSync, retryFindingsSync, setFindingsSyncConsent } from '
 import { MarkdownContent, type ReaderAnnotation } from '../../components/markdown/MarkdownContent';
 import { lineChanges } from './threeWayMerge';
 import { readRenderedSegments } from './anchorResolver';
-import { offsetsToRange } from './traySelection';
+import { paintWords, wordChanges } from './wordChanges';
 import { LoadError } from './LoadError';
 import { useVersionPair } from './useVersionList';
 import { LinearSyncChip } from './LinearSyncChip';
@@ -128,62 +128,21 @@ function PassagePreview({ text }: { text: string }) {
   return <MarkdownContent text={text} enableForms={false} enableCharts={false} asWritten loadImage={skipPreviewImage} />;
 }
 
-// Compare whole words and punctuation; character alignment can turn "429" versus "404" into
-// a changed "4", even when the second sentence containing "404" is unchanged.
-const WORD_OR_PUNCTUATION = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*|[^\s]/gu;
-
-function wordChanges(a: string, b: string) {
-  const left = [...a.matchAll(WORD_OR_PUNCTUATION)];
-  const right = [...b.matchAll(WORD_OR_PUNCTUATION)];
-  function span(words: RegExpExecArray[], from: number, length: number, addedOrRemoved: boolean) {
-    if (!length) return { start: 0, end: 0 };
-    let to = from + length;
-    // Prefer a whole inserted sentence to an equally valid diff that borrows its first word
-    // from the following sentence ("A ... . A ..."). Both align exactly the same words.
-    if (addedOrRemoved && from > 0 && words[from - 1][0] === words[to - 1][0]
-      && (from === 1 || /^[.!?。！？]$/u.test(words[from - 2][0]))) {
-      from--;
-      to--;
-    }
-    return { start: words[from].index, end: words[to - 1].index + words[to - 1][0].length };
-  }
-  return lineChanges(left.map(word => word[0]), right.map(word => word[0])).map(change => ({
-    left: span(left, change.baseStart, change.baseLength, !change.sideLength),
-    right: span(right, change.sideStart, change.sideLength, !change.baseLength),
-  }));
-}
-
 // Paint the rendered text ranges without touching the reader's links, comments or anchors.
 function ClashColumns({ original, theirs, yours, label }: { original: ReactNode; theirs: string; yours: string; label: string }) {
   const { t } = useTranslation('factoryLibrary');
   const left = useRef<HTMLDivElement>(null);
   const right = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!left.current || !right.current || typeof Highlight !== 'function' || !globalThis.CSS?.highlights) return;
+    if (!left.current || !right.current) return;
     const a = readRenderedSegments(left.current);
     const b = readRenderedSegments(right.current);
     const changes = wordChanges(a.rendered.text, b.rendered.text);
-    const painted: { name: string; range: Range }[] = [];
-    for (const change of changes) {
-      for (const [name, segments, offsets] of [
-        ['library-findings-linear', a.segments, change.left],
-        ['library-findings-local', b.segments, change.right],
-      ] as const) {
-        if (offsets.start === offsets.end) continue;
-        const range = offsetsToRange(segments, offsets);
-        if (!range) continue;
-        const highlight = CSS.highlights.get(name) ?? new Highlight();
-        highlight.add(range);
-        CSS.highlights.set(name, highlight);
-        painted.push({ name, range });
-      }
-    }
+    const clearLeft = paintWords('library-findings-linear', a.segments, changes.map(change => change.left));
+    const clearRight = paintWords('library-findings-local', b.segments, changes.map(change => change.right));
     return () => {
-      for (const { name, range } of painted) {
-        const highlight = CSS.highlights.get(name);
-        highlight?.delete(range);
-        if (!highlight?.size) CSS.highlights.delete(name);
-      }
+      clearLeft();
+      clearRight();
     };
   }, [original, theirs, yours]);
 

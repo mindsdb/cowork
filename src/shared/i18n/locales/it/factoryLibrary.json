@@ -38,7 +38,7 @@
     "name": "Linear: {state}",
     "named": "Linear: {state} · {title}",
     "syncedTip": "Sincronizzato {time}",
-    "outdatedTip": "Su Linear c’è una versione più recente. Salva per tenere la tua accanto.",
+    "outdatedTip": "Su Linear c’è una versione più recente che non è ancora nella tua bozza.",
     "offTip": "La sincronizzazione è disattivata",
     "pageChanged": "La pagina è cambiata dopo che hai approvato il caricamento.",
     "clickToRetry": "{reason} Fai clic per riprovare.",
@@ -240,11 +240,11 @@
     "quietSaved": "Salvato",
     "quietSaving": "Salvataggio…",
     "waitForMerge": "Non salvato: è disponibile una versione più recente",
+    "waitsOnClash": "Non salvato: c’è un conflitto da risolvere",
     "viewMarkdown": "Visualizza Markdown",
     "loadingEditor": "Caricamento dell’editor…",
     "editorLabel": "Markdown",
     "hint": "Stai modificando «{title}». Premi Esc, poi Tab, per uscire dall’editor.",
-    "saved": "Salvato, versione {version}",
     "notSaved": "Non salvato: {reason}",
     "restored": "Bozza non salvata ripristinata ({time}).",
     "discard": "Scarta",
@@ -311,31 +311,56 @@
       "page_file_unreadable": "Cowork non riesce a leggere il file della pagina",
       "page_file_too_large": "il file della pagina è troppo grande",
       "page_file_link": "il file della pagina è un collegamento simbolico",
-      "user_story_signed": "questo testo non contiene il piano a cui hai dato il benestare. Unisci la versione più recente per salvarlo",
+      "user_story_signed": "questo testo non contiene il piano a cui hai dato il benestare",
       "not_found": "la pagina non esiste più",
       "invalid": "la raccolta ha rifiutato il testo",
       "outdated": "la raccolta è più vecchia di questa finestra e non può salvare le modifiche",
       "unknown": "si è verificato un errore"
     },
     "newer": {
-      "session": "{writer} ha salvato la versione {version} mentre stavi modificando.",
-      "external": "Una modifica al di fuori di Cowork ha salvato la versione {version} mentre stavi modificando.",
-      "externalSuspected": "Una modifica al di fuori di Cowork, forse fatta da {writer}, ha salvato la versione {version} mentre stavi modificando.",
-      "user": "Hai salvato la versione {version} mentre stavi modificando.",
       "showDiff": "Mostra le differenze",
-      "merge": "Unisci",
-      "mergeFailed": "Impossibile caricare le versioni da unire. Riprova.",
-      "withFailure": "{saved} {failure}"
+      "mergeFailed": "Impossibile caricare le versioni da unire. Riprova."
     },
     "clash": {
-      "session": "Unione interrotta: tu e {writer} avete modificato le stesse righe. Ogni conflitto è segnato.",
-      "external": "Unione interrotta: tu e una modifica al di fuori di Cowork avete modificato le stesse righe. Ogni conflitto è segnato.",
-      "user": "Unione interrotta: la tua bozza e un altro tuo salvataggio hanno modificato le stesse righe. Ogni conflitto è segnato.",
+      "opened": "Una versione più recente ha modificato un paragrafo che hai modificato anche tu. La pagina non viene salvata finché non scegli quale testo tenere.",
+      "openedMore": "Una versione più recente ha modificato un altro paragrafo che hai modificato anche tu. {count, plural, one {C’è # conflitto} other {Ci sono # conflitti}} da risolvere.",
+      "left": "{count, plural, one {Resta # conflitto} other {Restano # conflitti}} da risolvere. La pagina non viene salvata finché non scegli quale testo tenere.",
+      "session": "Tu e {writer} avete modificato le stesse righe. Ogni conflitto è segnato.",
+      "external": "Tu e una modifica al di fuori di Cowork avete modificato le stesse righe. Ogni conflitto è segnato.",
+      "user": "La tua bozza e un altro tuo salvataggio hanno modificato le stesse righe. Ogni conflitto è segnato.",
       "back": "Torna alla bozza",
-      "copyFirst": "Copia prima ciò che vuoi tenere: «Scarta» elimina la tua bozza e apre la versione più recente.",
       "yourDraft": "La tua bozza",
       "mark": "Conflitto:"
     }
+  },
+  "join": {
+    "saved": {
+      "session": "{writer} ha salvato la versione {version} mentre scrivevi.",
+      "external": "Una modifica al di fuori di Cowork ha salvato la versione {version} mentre scrivevi.",
+      "externalSuspected": "Una modifica al di fuori di Cowork, forse fatta da {writer}, ha salvato la versione {version} mentre scrivevi.",
+      "user": "Hai salvato anche la versione {version}."
+    },
+    "line": "{saved} {clash}",
+    "clash": {
+      "sections": "{count, plural, one {La sua modifica a {sections} è stata unita, e la sua modifica a questo paragrafo è in conflitto con la tua.} other {Le sue modifiche a {sections} sono state unite, e la sua modifica a questo paragrafo è in conflitto con la tua.}}",
+      "some": "Le sue altre modifiche sono state unite, e la sua modifica a questo paragrafo è in conflitto con la tua.",
+      "none": "La sua modifica a questo paragrafo è in conflitto con la tua."
+    },
+    "yours": "Il tuo testo · non salvato",
+    "showDiff": "Mostra le differenze",
+    "keep": "Mantieni il tuo",
+    "use": {
+      "session": "Usa quella di {writer}",
+      "external": "Usa la modifica esterna",
+      "user": "Usa la versione {version}"
+    },
+    "removed": {
+      "session": "{writer} ha rimosso questo testo",
+      "external": "La modifica esterna ha rimosso questo testo",
+      "user": "La versione {version} ha rimosso questo testo",
+      "you": "Hai rimosso questo testo"
+    },
+    "changed": "{who}, {when}:"
   },
   "imagePage": {
     "changed": "Modificato: {date}",

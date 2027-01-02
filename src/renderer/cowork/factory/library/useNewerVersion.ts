@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isAppVisible, subscribeAppVisibility } from '../../code/useAppVisible';
 import { listVersions, type PageVersion } from './pages';
 import type { VersionList } from './useVersionList';
@@ -14,8 +14,7 @@ export interface UseNewerVersionOptions {
   /* False while the sidecar is unreachable. Nothing lists until it is back. */
   connected: boolean;
   /* The sidecar refused the draft's save, since a newer version holds text the
-     draft lacks. It lists at once, so the line that offers Show diff and Merge
-     shows beside the refusal. */
+     draft lacks. It lists at once, so that version joins the draft. */
   refused?: boolean;
   /* How often to list while the window is visible. */
   intervalMs?: number;
@@ -28,9 +27,8 @@ export interface NewerVersions {
   /* The newest version above the draft's base that this window didn't save,
      or null when there is none. */
   newer: PageVersion | null;
-  reload: () => void;
   /* The page's versions from the last list that answered, each with the
-     version it was saved from, which Merge walks to find the version the
+     version it was saved from, which a join walks to find the version the
      draft and `newer` both build on. Empty before the first list answers. */
   versions: readonly PageVersion[];
 }
@@ -74,7 +72,6 @@ function newestOther(versions: readonly PageVersion[], baseVersion: number, ownV
 export function useNewerVersion({
   pageId, baseVersion, ownVersions, headVersion, connected, refused = false, intervalMs = INTERVAL_MS, history,
 }: UseNewerVersionOptions): NewerVersions {
-  const [attempt, retry] = useReducer((n: number) => n + 1, 0);
   const reloadHistory = history?.reload;
   const [listing, setListing] = useState<Listing>({ pageId, versions: null });
   if (listing.pageId !== pageId) setListing({ pageId, versions: null });
@@ -89,7 +86,7 @@ export function useNewerVersion({
       listVersions(pageId, controller.signal).then(versions => {
         if (!controller.signal.aborted) setListing({ pageId, versions });
       }, () => {
-        /* The bar keeps the version it named, and the next list asks again. */
+        /* The last answer stays, and the next list asks again. */
       });
     }
     /* isAppVisible, not document.visibilityState alone: on macOS Electron the
@@ -108,8 +105,8 @@ export function useNewerVersion({
       window.removeEventListener('focus', list);
       request?.abort();
     };
-  }, [pageId, headVersion, connected, refused, intervalMs, reloadHistory, attempt]);
+  }, [pageId, headVersion, connected, refused, intervalMs, reloadHistory]);
   const shown = history ? history.versions : listing.pageId === pageId ? listing.versions : null;
   const versions = shown ?? NO_VERSIONS;
-  return { newer: newestOther(versions, baseVersion, ownVersions), versions, reload: reloadHistory ?? retry };
+  return { newer: newestOther(versions, baseVersion, ownVersions), versions };
 }
