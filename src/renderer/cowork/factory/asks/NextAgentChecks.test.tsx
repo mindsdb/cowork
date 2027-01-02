@@ -302,7 +302,7 @@ describe('a refusal or a wait', () => {
       host.preflight.mockResolvedValue([EFFORT_SET]);
     }, 'Clone this project’s repository', 'Project settings'],
     ['a project Cowork couldn’t read', () => { project.mockRejectedValue(new Error('offline')); }, 'Couldn’t read this project’s repositories', 'Try again'],
-    ['a Mac that runs no terminal tab', () => { host.supportsHostedClaude.mockReturnValue(false); }, 'Terminal tabs need a Mac with Apple silicon', null],
+    ['a computer that runs no terminal tab', () => { host.supportsHostedClaude.mockReturnValue(false); }, 'Pick Codex · MindsHub or Anton for Build on this card to start it on this computer.', null],
   ])('shows %s under the buttons, with Start build on and in its own words', async (_name, hold, words, fix) => {
     hold();
     show();
@@ -317,12 +317,24 @@ describe('a refusal or a wait', () => {
     expect(screen.queryByRole('button', { name: 'Start anyway' })).toBeNull();
   });
 
-  it('keeps Start build for a warning on a harness this Mac can’t run, since a click can’t start it', async () => {
+  it('keeps Start build for a warning on a harness this computer can’t run, since a click can’t start it', async () => {
     host.supportsEngine.mockReturnValue(false);
     readRoute.mockResolvedValue({ kind: 'read', body: { ...PREVIEW, warning_revision: REVISION, warnings: [{ code: 'skill_step_invalid', name: 'small-fix', parent: null }] } });
     show({ asked: signOff({ next_pick: { ...NEXT_PICK, harness: 'codex_engine', model: 'gpt-6-astra' } }) });
     await waitFor(() => expect(lines()[0]).toHaveTextContent('small-fix has a step declaration'));
     expect(await button('Start build')).toBeEnabled();
+  });
+
+  it('shows no terminal tab note for a pick that runs without one', async () => {
+    host.supportsHostedClaude.mockReturnValue(false);
+    const asked = (harness: 'claude_code' | 'codex_engine') => signOff({ next_pick: { ...NEXT_PICK, harness, model: null } });
+    const { unmount } = show({ asked: asked('claude_code') });
+    await waitFor(() => expect(lines()[0]).toHaveTextContent('Start stays off for Claude · your sign-in.'));
+    unmount();
+    show({ asked: asked('codex_engine') });
+    await waitFor(() => expect(readRoute).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(lines()[0]).toBeEmptyDOMElement();
   });
 
   it('reads the checks again from a line’s Retry', async () => {

@@ -19,6 +19,7 @@ vi.mock('./lib/deployment', () => ({ PLATFORM_UI: false }));
 vi.mock('./platform/host', () => ({ host: {
   isWeb: true,
   isMac: () => false,
+  hasWindowButtonOverlay: () => false,
   checkConfigured: mocks.checkConfigured,
   readSettings: mocks.readSettings,
   saveSettings: mocks.saveSettings,

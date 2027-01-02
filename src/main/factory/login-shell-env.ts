@@ -15,7 +15,7 @@
  * or under way.
  *
  * The shell starts in the home folder, from desktop main's values of
- * SHELL_LAUNCH_NAMES alone, so nothing main set on its own environment, such
+ * shellLaunchNames() alone, so nothing main set on its own environment, such
  * as the uv tool folders applyChannelUvIsolation() in uv-paths.ts sets,
  * reaches the result. The command runs `/usr/bin/env -0` by its path, so an rc
  * file's alias or function named env can't stand in for it, between two
@@ -28,7 +28,7 @@
  * A successful read is cached. A failed read is a failure, never an empty
  * environment, and an output without PATH counts as one. A failed read is not
  * cached, so the next agent reads again: factoryAgentEnv() falls back to
- * desktop main's own values of SHELL_LAUNCH_NAMES, filtered the same way, and
+ * desktop main's own values of shellLaunchNames(), filtered the same way, and
  * says that it fell back, so the caller can warn that the agent starts with a
  * plain environment. readLoginShellEnv({ fresh: true }) reads again, for a
  * caller that found a CLI missing from the cached PATH. While it runs, other
@@ -43,13 +43,14 @@
  *
  * sanitizedParentEnv() in agent-env.ts removes the COWORK_ and MINDSHUB_
  * families and a factory dev run's own launch values, and folds names on
- * Windows. Factory agents run on macOS only, so Windows reads report
+ * Windows. Factory agents run on macOS and Linux, so Windows reads report
  * `unsupported_platform` and fall back.
  */
 
 import { execFile } from 'child_process';
 import * as os from 'os';
 import { sanitizedParentEnv } from '../agent-env';
+import { userShell } from './user-shell';
 
 const START_MARKER = '__cowork_login_env_start__';
 const END_MARKER = '__cowork_login_env_end__';
@@ -62,6 +63,19 @@ const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
    the user's keys. PASSED_THROUGH in scripts/factory-dev.sh keeps the same list
    for a factory run's app, and login-shell-env.test.ts pins the two together. */
 export const SHELL_LAUNCH_NAMES: readonly string[] = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'PATH', 'LANG', 'SSH_AUTH_SOCK'];
+
+/* The variables that name the desktop session on Linux. A program finds the
+   screen and the session bus through them, and xdg-open tells the desktop and
+   its version from them (KDE_SESSION_VERSION on Plasma), so without them a
+   vendor's sign-in opens no browser. macOS has no such variables. LINUX_SESSION in
+   scripts/factory-dev.sh keeps the same list, pinned by the same test. */
+export const LINUX_SESSION_NAMES: readonly string[] = [
+  'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'XDG_SESSION_TYPE', 'XDG_CURRENT_DESKTOP', 'KDE_SESSION_VERSION', 'XDG_DATA_DIRS', 'DBUS_SESSION_BUS_ADDRESS',
+];
+
+function shellLaunchNames(): readonly string[] {
+  return process.platform === 'linux' ? [...SHELL_LAUNCH_NAMES, ...LINUX_SESSION_NAMES] : SHELL_LAUNCH_NAMES;
+}
 
 /* The shell's own state, which describes the shell that printed it. */
 const SHELL_STATE_NAMES: ReadonlySet<string> = new Set(['PWD', 'OLDPWD', 'SHLVL', '_']);
@@ -86,7 +100,7 @@ export type LoginShellRead =
 export interface FactoryAgentEnv {
   readonly env: Record<string, string>;
   /* Set when the shell read failed and env holds desktop main's own values of
-     SHELL_LAUNCH_NAMES, filtered. */
+     shellLaunchNames(), filtered. */
   readonly fallback: LoginShellFailure | null;
 }
 
@@ -115,10 +129,10 @@ export function parseLoginShellOutput(stdout: string): Record<string, string> | 
   return Object.hasOwn(env, 'PATH') ? env : null;
 }
 
-/* Desktop main's values of SHELL_LAUNCH_NAMES. */
+/* Desktop main's values of shellLaunchNames(). */
 export function shellLaunchEnv(parent: NodeJS.ProcessEnv): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const name of SHELL_LAUNCH_NAMES) {
+  for (const name of shellLaunchNames()) {
     const value = parent[name];
     if (value !== undefined) env[name] = value;
   }
@@ -186,7 +200,7 @@ let generation = 0;
 
 export function readLoginShellEnv(options: { readonly fresh?: boolean } = {}): Promise<LoginShellRead> {
   if (cached && !options.fresh) return cached;
-  const shell = process.env.SHELL || '/bin/sh';
+  const shell = userShell(process.env);
   const shellRead: Promise<LoginShellRead> = process.platform === 'win32'
     ? Promise.resolve({ ok: false, reason: 'unsupported_platform', shell, detail: null, stderr: null })
     : runShell(shell);

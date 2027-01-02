@@ -1,11 +1,12 @@
 import type { IBuffer } from '@xterm/xterm';
+import { shortcutKey } from '../../../shared/letter-key';
 import { usesMacShortcuts } from '../lib/shortcutLabel';
 
 /* What a find key does in a terminal that offers find: open the find bar,
    or scroll to the prompt before or after the top of the view. */
 export type TerminalFindKey = 'find' | 'previousPrompt' | 'nextPrompt';
 
-type FindKeyEvent = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>;
+type FindKeyEvent = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>;
 
 /*
  * The find keys: Cmd+F, Cmd+↑ and Cmd+↓ on a Mac. Elsewhere Ctrl+F, Ctrl+↑
@@ -15,7 +16,7 @@ type FindKeyEvent = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKe
 export function terminalFindKey(event: FindKeyEvent, mac = usesMacShortcuts()): TerminalFindKey | null {
   if (event.altKey) return null;
   if (mac ? !event.metaKey || event.ctrlKey || event.shiftKey : !event.ctrlKey || event.metaKey || !event.shiftKey) return null;
-  switch (event.key.toLowerCase()) {
+  switch (mac ? event.key.toLowerCase() : shortcutKey(event)) {
     case 'f': return 'find';
     case 'arrowup': return 'previousPrompt';
     case 'arrowdown': return 'nextPrompt';

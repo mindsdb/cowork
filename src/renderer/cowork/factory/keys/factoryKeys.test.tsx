@@ -125,6 +125,8 @@ describe('factoryEditorOwnsFormatKey', () => {
           expect(editorOwns(editable, init)).toBe(true);
         }
       }
+      /* A Russian keyboard types И with B's key. Its Cmd chords on a Mac type Latin letters. */
+      expect(editorOwns(span, { key: 'и', code: 'KeyB', ctrlKey: true })).toBe(!mac);
       /* Caps Lock reports the letter in capitals. */
       expect(editorOwns(span, { key: 'B', metaKey: true })).toBe(true);
     } finally { platform.mockRestore(); }

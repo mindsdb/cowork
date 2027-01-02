@@ -19,6 +19,8 @@
 //
 // A label never wraps inside its button: in a bar too narrow for it, its words
 // end in an ellipsis. A label of more than words gives its words that span.
+// A key hint in a label is a <kbd>, which gives way off a Mac before it cuts
+// or wraps the bar's words (useKeysGiveWay).
 //
 //   <ActionBar
 //     leading={<p>Runs outside the sandbox</p>}
@@ -27,13 +29,14 @@
 //     overflow={[{ label: 'Always allow', onClick: always }]}
 //   />
 
-import type { HTMLAttributes, ReactNode } from 'react';
+import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/cn';
 import Button, { type ButtonVariant } from './Button';
 import Kbd from './Kbd';
 import MoreMenu, { moreMenuItems, shortcutHint, type MoreMenuItems, type MoreMenuSize } from './MoreMenu';
 import Tooltip from './Tooltip';
+import { useKeysGiveWay } from './useKeysGiveWay';
 
 export interface ActionSpec {
   label: ReactNode;
@@ -125,9 +128,12 @@ export function ActionBar({
   className,
   ...rest
 }: ActionBarProps) {
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  /* A row of buttons in `leading` looks after its own hints. */
+  const keysOut = useKeysGiveWay(primary || secondary || tertiary ? bar : null);
   if (!primary && !secondary && !tertiary && moreMenuItems(overflow).length === 0 && !leading) return null;
   return (
-    <div className={cn(barVariants({ size, align }), className)} {...rest}>
+    <div ref={setBar} data-keys-out={keysOut ? '' : undefined} className={cn(barVariants({ size, align }), className)} {...rest}>
       {leading && <div className="min-w-0 flex-1">{leading}</div>}
       {tertiary && <ActionButton action={tertiary} size={size} variant={tertiary.tone === 'danger' ? 'danger' : 'subtle'} />}
       {secondary && <ActionButton action={secondary} size={size} variant={secondary.tone === 'danger' ? 'danger' : tertiary || secondary.outlined ? 'default' : 'subtle'} />}

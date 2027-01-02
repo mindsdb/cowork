@@ -1,6 +1,7 @@
 import { Popover } from '@base-ui/react/popover';
 import { Button } from '../ui';
 import { useTranslation } from '../../../lib/i18n';
+import { popupPadding } from '../ui/popupPadding';
 
 // One-shot callout anchored to the Live Artifacts nav badge, shown the
 // moment the user's FIRST artifact lands (App owns the arm/trigger
@@ -33,6 +34,7 @@ export default function FirstArtifactTip({ open, anchorRef, onGotIt, onShowMe }:
           side="right"
           align="center"
           sideOffset={14}
+          collisionPadding={popupPadding()}
           style={{ zIndex: 2000 }}
         >
           <Popover.Popup

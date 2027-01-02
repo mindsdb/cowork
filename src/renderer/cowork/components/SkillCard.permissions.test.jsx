@@ -20,7 +20,7 @@ vi.mock('../lib/skillsStore', () => ({
 }));
 vi.mock('../api', () => ({ deleteSkillDraft: vi.fn(async () => {}) }));
 vi.mock('../../platform/host', () => ({
-  host: { get isWeb() { return state.isWeb; }, get isMobileShell() { return state.isMobileShell; } },
+  host: { isMac: () => false, get isWeb() { return state.isWeb; }, get isMobileShell() { return state.isMobileShell; } },
 }));
 
 import SkillCard from './SkillCard';

@@ -135,7 +135,7 @@ function agentTerminalSource(sessionId: string, launchSeq: number | undefined): 
       expectPaste: (text) => draft.expectPaste(text),
       forgetPaste: () => draft.forgetDispatch(),
       show: (line) => images.show(line),
-    }, isMac());
+    });
     return () => {
       stopImages();
       stopInput();

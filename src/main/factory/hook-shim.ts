@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { PACKAGED_HOOK_SWITCH } from '../../shared/factory-launch-checks';
+import { LINUX_HOOK_SWITCHES, PACKAGED_HOOK_SWITCH } from '../../shared/factory-launch-checks';
 import { UNCHECKED_DENY } from './codex-shell-check';
 import { CODEX_SHELL_HOOK_ARG, SEND_GATE_HOOK_ARG } from './cowork-hook';
 import { SEND_GATE_ALLOW, SEND_GATE_ANSWER, SEND_GATE_ANSWER_END, SEND_UNCHECKED, sendDeny } from './send-gate';
@@ -12,23 +12,27 @@ function shellLiteral(value: string): string {
   return "'" + value.replaceAll("'", "'\\''") + "'";
 }
 
+/* The relay client in the resources of the packaged app that runs `electron`,
+   where scripts/after-pack.js compiles it into a Factory preview alone. */
 export function packagedRelayClient(electron: string): string {
-  return join(dirname(electron), '..', 'Resources', 'factory', 'hook-relay-client');
+  const resources = process.platform === 'darwin' ? join('..', 'Resources') : 'resources';
+  return join(dirname(electron), resources, 'factory', 'hook-relay-client');
 }
 
 function hookCommand(electron: string, helper: string) {
-  const command = shellLiteral(electron) + ' ' + shellLiteral(helper);
+  const program = shellLiteral(electron) + ' ' + shellLiteral(helper);
   const executable = '[ -x ' + shellLiteral(electron) + ' ]';
   if (helper === PACKAGED_HOOK_SWITCH) {
     // The account belongs to the desktop that installed the shim. The agent
     // may run with another HOME. A different preview can replace the app at
     // the same path, so check its Factory-only resource before starting it.
     const environment = shellLiteral('HOME=' + homedir()) + ' ';
+    const command = process.platform === 'linux' ? program + ' ' + LINUX_HOOK_SWITCHES.join(' ') : program;
     const available = executable + ' && [ -x ' + shellLiteral(packagedRelayClient(electron)) + ' ]';
     return { command, environment, cold: environment + command, available };
   }
   return {
-    command, environment: '', cold: 'ELECTRON_RUN_AS_NODE=1 ' + command,
+    command: program, environment: '', cold: 'ELECTRON_RUN_AS_NODE=1 ' + program,
     available: executable + ' && [ -f ' + shellLiteral(helper) + ' ]',
   };
 }

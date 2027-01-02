@@ -22,9 +22,11 @@ function hitIcon(hit) {
   if (hit.type === 'page' && hit.kind === 'image') return LIBRARY_KIND_ICONS.images;
   return glyphs[hit.type];
 }
+/* Below the window buttons that Linux draws over the page, too. */
+const TOP = 'max(min(12vh, 96px), calc(var(--window-controls-height, 0px) + 8px))';
 const styles = {
-  viewport: { paddingTop: 'min(12vh, 96px)' },
-  popup: { maxHeight: 'min(680px, calc(100dvh - min(12vh, 96px) - 12px))' },
+  viewport: { paddingTop: TOP },
+  popup: { maxHeight: `min(680px, calc(100dvh - ${TOP} - 12px))` },
 };
 
 /* App keeps the query across visits to Factory search. */

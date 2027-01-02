@@ -65,6 +65,7 @@ import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/cn';
 import { OutsidePressLayer } from './OutsidePressLayer';
 import { Tooltip } from './Tooltip';
+import { popupPadding } from './popupPadding';
 
 // Popup shell — background/radius/shadow + the open/close fade+scale.
 // Borderless and token-shadowed per ENG-790; this keeps that visual
@@ -219,7 +220,7 @@ function renderItems(items: MenuItems, z: number, onActivate?: () => void, ancho
             <span className="inline-flex shrink-0 text-ink-4">{CHEVRON_RIGHT}</span>
           </BaseMenu.SubmenuTrigger>
           <BaseMenu.Portal>
-            <BaseMenu.Positioner side="right" align="start" sideOffset={4} style={{ zIndex: z + 1 }}>
+            <BaseMenu.Positioner side="right" align="start" sideOffset={4} collisionPadding={popupPadding()} style={{ zIndex: z + 1 }}>
               <BaseMenu.Popup className={MENU_POPUP_CLASSES}>
                 {renderItems(it.submenu, z + 1, onActivate, anchored)}
               </BaseMenu.Popup>
@@ -413,7 +414,7 @@ export function Menu({
             side={side}
             align={align}
             sideOffset={sideOffset}
-            collisionPadding={collisionPadding}
+            collisionPadding={popupPadding(collisionPadding)}
             collisionAvoidance={collisionAvoidance}
             anchor={anchorEl}
             style={{ zIndex }}

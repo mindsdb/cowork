@@ -1,0 +1,39 @@
+#!/bin/sh
+# Opens the address a vendor's login gives it, in a browser that outlives the
+# login. The login leads the session of its Terminal tab, and the kernel hangs
+# up that session's foreground programs as the login ends. setsid gives the
+# browser a session of its own.
+#
+# harness-login-terminal.ts puts this folder on the login's PATH, names this
+# file in BROWSER and keeps the person's own BROWSER in COWORK_LOGIN_BROWSER.
+
+address=$1
+own=$COWORK_LOGIN_BROWSER
+unset BROWSER COWORK_LOGIN_BROWSER
+
+# The person's own BROWSER is a list of commands with a colon between them.
+# Each takes the address in place of %s, or after its last word. The words are
+# only split, never run as shell text.
+if [ -n "$own" ]; then
+  export BROWSER="$own"
+  set -f
+  IFS=:
+  for command in $own; do
+    IFS=' '
+    set --
+    placed=
+    for word in $command; do
+      case $word in
+        *%s*) word=${word%%\%s*}$address${word#*%s}; placed=1 ;;
+      esac
+      set -- "$@" "$word"
+    done
+    [ -n "$placed" ] || set -- "$@" "$address"
+    command -v "$1" >/dev/null && exec setsid "$@"
+  done
+fi
+
+for opener in xdg-open x-www-browser; do
+  command -v "$opener" >/dev/null && exec setsid "$opener" "$address"
+done
+exit 1

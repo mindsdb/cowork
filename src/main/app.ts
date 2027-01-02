@@ -19,7 +19,7 @@ import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credenti
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
-import { bindWorkspaceClose, registerWorkspaceIpc } from './factory/workspace';
+import { bindWorkspaceClose, registerWorkspaceIpc, type WorkspaceKeys } from './factory/workspace';
 import { registerFactoryNotifications } from './factory/notification-wiring';
 import { registerFactoryDraftIpc, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc } from './factory/ipc';
 import { pushFactoryAccountState, registerFactoryAccountIpc } from './factory/account-state';
@@ -52,7 +52,7 @@ import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
 import { passStartGate } from './start-gate';
 import { recoverFromFailedStart } from './boot-recovery';
-import { installQuitSignalHandlers, quitSignalled } from './quit-signals';
+import { installQuitSignalHandlers, keepAppThroughSessionEnd, quitSignalled } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
 import { filterExtraFields } from './oauth-extra-fields';
@@ -135,7 +135,7 @@ import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
 import { getShellAutoUpdateSnapshot, onShellAutoUpdateSnapshot, skipLaunchUpdate } from './shell-auto-update-runtime';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
-import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
+import { aboutMenuItem } from './about-panel';
 import { detectClaudeCode } from './coding-mode';
 import { nativeFolderPicker } from './native-folder-picker';
 import { isDevServerNavigation, isSelfReload, normalizeExternalBrowserUrl } from './external-url';
@@ -177,6 +177,7 @@ import { spawn as spawnProcess } from 'child_process';
 import { markDownloaded } from './download-quarantine';
 import { secondLaunchHandler, whyLockRefused } from './single-instance';
 import { watchAllContents, watchMainLag } from './app-health';
+import { fitWindowButtons, windowFrame } from './title-bar';
 
 /* One Cowork per build kind. A second launch hands over to the first window and
    exits before it is ready, so it never starts a server of its own or stops the
@@ -670,7 +671,7 @@ function getIconPath(): string {
 
 let mainWindow: BrowserWindow | null = null;
 let factoryNotifier: ReturnType<typeof registerFactoryNotifications> | undefined;
-let captureWorkspaceClose: ((active: boolean) => void) | null = null;
+let workspaceKeys: WorkspaceKeys | null = null;
 let activeLibraryDocument: ReturnType<typeof libraryDocumentScope> | null = null;
 // Set once the app has started to quit, so closing the window on macOS stops
 // meaning "hide it" (see window-close.ts).
@@ -868,15 +869,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 440,
     icon,
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    // Embed the macOS traffic lights in the renderer's titlebar row
-    // (--titlebar-h, 64px). Coordinates are window-relative and set the
-    // buttons' frame, which sits taller than the 12px lights: y:24 puts their
-    // centre on the row's centre line (32px), level with the sidebar's toggle
-    // and switch. x:26 is the sidebar's content line, so the lights head its
-    // column. The sidebar's head row starts past them (titlebarLightsInset in
-    // App.jsx).
-    trafficLightPosition: process.platform === 'darwin' ? { x: 26, y: 24 } : undefined,
+    ...windowFrame(),
     backgroundColor: '#0a0a0f',
     show: false,
     webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
@@ -896,7 +889,7 @@ function createWindow() {
   const proofWindow = mainWindow;
   const documentScope = libraryDocumentScope(proofWindow.webContents, factoryEditScope, canEditFactoryStore);
   activeLibraryDocument = documentScope;
-  captureWorkspaceClose = bindWorkspaceClose(proofWindow);
+  workspaceKeys = bindWorkspaceClose(proofWindow);
 
   // Inject the server's bearer token into the requests the app's windows make
   // to the loopback API — including browser-initiated loads (images, iframes and
@@ -1090,6 +1083,11 @@ function createWindow() {
     stopUserTerminals({ quitting: appQuitting });
   });
   bootRenderer.watch(mainWindow.webContents);
+  // Where closing the window quits the app, it stops the agents as a quit
+  // does, so it asks the quit's question first.
+  mainWindow.on('close', (event) => {
+    if (shouldQuitWhenAllWindowsClosed(process.platform)) quitConfirm.intercept(event);
+  });
   reopenMainWindow = installHideOnClose(mainWindow, process.platform, () => appQuitting).reopen;
 }
 
@@ -2105,8 +2103,12 @@ function setupIPC() {
   });
 
   const hostedClaude = anthropicTerminalClient(runningServerPort, authHeader, () => desktopIdentityFromToken(getAccessToken()));
-  const isTerminalWindow = (event: Electron.IpcMainInvokeEvent) =>
+  const isTerminalWindow = (event: Pick<Electron.IpcMainInvokeEvent, 'senderFrame'>) =>
     !!mainWindow && !mainWindow.isDestroyed() && !!event.senderFrame && event.senderFrame === mainWindow.webContents.mainFrame;
+
+  ipcMain.on(IPC.APP_TITLE_ROW, (event, row: unknown) => {
+    if (mainWindow && isTerminalWindow(event)) fitWindowButtons(mainWindow, row);
+  });
 
   ipcMain.handle(IPC.CODING_TERMINAL_MODE, (event, taskId: string) => isTerminalWindow(event) ? getCodingTerminalMode(taskId) : null);
   ipcMain.handle(IPC.CODING_TERMINAL_START, (event, taskId: string, opts: CodingTerminalOptions, cols: number, rows: number) => {
@@ -2173,7 +2175,7 @@ function setupIPC() {
   registerFactoryDraftIpc(() => mainWindow);
   registerFactoryRecordsIpc(() => mainWindow);
   factoryNotifier = registerFactoryNotifications(() => mainWindow, focusMainWindow);
-  registerWorkspaceIpc(() => mainWindow, () => factoryWorkspaceAccount(mainWindow), active => captureWorkspaceClose?.(active));
+  registerWorkspaceIpc(() => mainWindow, () => factoryWorkspaceAccount(mainWindow), () => workspaceKeys);
   registerFactoryLaunchIpc(() => mainWindow);
   registerUserTerminalIpc(() => mainWindow);
   // Settings › Computer control › Ask before, kept here so a risky click is never allowed by what the window says.
@@ -2567,8 +2569,14 @@ app.whenReady().then(async () => {
       ? 'Show Logs in Explorer'
       : 'Show Logs in File Manager';
 
+  const aboutItem = aboutMenuItem(async () => ({
+    shell: getAppDisplayVersion(),
+    uiOta: getCachedVersion(),
+    ...await fetchServerVersions().catch(() => ({ server: null, anton: null })),
+  }), getIconPath());
+
   /* Built on every platform so Windows/Linux users also get the Help
-     menu (Documentation + log access). The macOS-only app-name submenu
+     menu (Documentation + log access + About). The macOS-only app-name submenu
      leads the bar on Mac; elsewhere a minimal File menu carries Quit,
      which the app menu would otherwise have owned. */
   const template: Electron.MenuItemConstructorOptions[] = [
@@ -2576,40 +2584,7 @@ app.whenReady().then(async () => {
       ? [{
           label: app.name,
           submenu: [
-            {
-              label: 'About MindsHub Cowork',
-              click: async () => {
-                // Unified headline = release week of the newest hot-updated
-                // component (UI + server + agent); the App shell is shown
-                // separately since it updates via a different channel.
-                // Per-component versions go in credits as a lightweight
-                // diagnostics readout. Mirrors the Settings → Updates panel
-                // (ENG-213).
-                const shell = getAppDisplayVersion();
-                const uiOta = getCachedVersion(); // the OTA bundle the window loaded, or null when bundled
-                const uiEffective = uiOta || shell;
-                const { server, anton } = await fetchServerVersions().catch(() => ({ server: null, anton: null }));
-                const unified = unifiedVersion([uiEffective, server, anton]);
-
-                const lines = [
-                  `App shell ${shell}`,
-                  `UI ${uiOta ? `${uiOta} (OTA)` : `${shell} (bundled)`}`,
-                ];
-                if (server) lines.push(`Server ${server}`);
-                if (anton) lines.push(`Agent ${anton}`);
-                if (unified && unified.skewDays >= SKEW_WARN_DAYS) {
-                  lines.push(`⚠ components out of sync (${unified.skewDays} days apart)`);
-                }
-
-                app.setAboutPanelOptions({
-                  applicationName: 'MindsHub Cowork',
-                  applicationVersion: unified ? unified.label : shell,
-                  copyright: 'By MindsDB',
-                  credits: `Autonomous AI Coworker\nhttps://mindsdb.com\n\n${lines.join('\n')}`,
-                });
-                app.showAboutPanel();
-              },
-            },
+            aboutItem,
             { type: 'separator' },
             { role: 'services' },
             { type: 'separator' },
@@ -2635,6 +2610,15 @@ app.whenReady().then(async () => {
         { role: 'zoomIn' },
         { role: 'zoomOut' },
         { role: 'resetZoom' },
+        /* Linux's window has no menu bar, so F10 opens the menu, as it opens a
+           menu bar there, and Ctrl+= zooms in without Shift. A terminal that
+           has the focus keeps F10. */
+        ...(process.platform === 'linux' ? [
+          { label: 'Open Menu', accelerator: 'F10', visible: false, click: () => {
+            if (mainWindow) Menu.getApplicationMenu()?.popup({ window: mainWindow, x: 0, y: 0 });
+          } },
+          { role: 'zoomIn', accelerator: 'CmdOrCtrl+=', visible: false },
+        ] satisfies Electron.MenuItemConstructorOptions[] : []),
       ],
     },
     { role: 'windowMenu' },
@@ -2665,6 +2649,7 @@ app.whenReady().then(async () => {
             }
           },
         },
+        ...(isMac ? [] : [{ type: 'separator' } as const, aboutItem]),
       ],
     },
   ];
@@ -2986,3 +2971,4 @@ app.on('before-quit', (event) => {
 // Termination signals (Ctrl-C under `npm run dev`) go through the same drain,
 // once. The helper waits for the app to be ready; see quit-signals.ts for why.
 void installQuitSignalHandlers(app);
+keepAppThroughSessionEnd(app);

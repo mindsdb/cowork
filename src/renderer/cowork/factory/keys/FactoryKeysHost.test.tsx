@@ -372,7 +372,7 @@ describe('scoped Factory shortcuts', () => {
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeVisible();
     fireEvent.keyDown(card, { key: 'Enter' });
     expect(onAnswer).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.keyDown(card, { key: 'Enter', metaKey: true }); });
+    await act(async () => { fireEvent.keyDown(card, { key: 'Enter', ctrlKey: true }); });
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('one', { decision: 'allow_once' });
   });
 });

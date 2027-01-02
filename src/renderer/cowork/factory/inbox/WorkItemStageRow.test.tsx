@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { HostedAgentInfo, ResumeResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { focusAsk } from '../asks/focusAsk';
@@ -12,6 +13,7 @@ import type { WorkItemEvent } from '../../../../shared/factory-contract';
 import { agent, ask, keptAsk, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import type { WorkItemPart } from '../workItems';
+import { installShowSignInTab } from '../../terminal/showSignInTabForTests';
 import { currentAgent } from './workItemControlView';
 import { WorkItemStageRow, type WorkItemNotification, type WorkItemStageRowProps } from './WorkItemStageRow';
 
@@ -401,6 +403,22 @@ describe('the stage row', () => {
     expect(within(popup).getAllByRole('article')).toHaveLength(1);
     expect(region()).not.toContainElement(popup);
     expect(answerButton()).toHaveAttribute('data-popup-open');
+  });
+
+  it('closes the popover as a sign-in tab shows in the Terminal panel, and leaves focus off Answer', async () => {
+    const terminal = installShowSignInTab();
+    try {
+      show({ entry: { ...entryOf(waiting), asks: [question] }, agent: waiting, answers: cards([question]) });
+      await userEvent.click(answerButton());
+      const popup = await screen.findByRole('dialog', { name: 'What Build asks' });
+      await waitFor(() => expect(popup).toContainElement(document.activeElement as HTMLElement));
+      terminal.show();
+      await waitFor(() => expect(answers()).toBeNull());
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(answerButton()).not.toHaveFocus();
+    } finally {
+      terminal.restore();
+    }
   });
 
   /* WI-A3-Overview: with Build's question, Build's plan, Build's permission
@@ -815,8 +833,9 @@ describe('the stage row', () => {
     });
   });
 
-  /* WI-A2-Stopped: a stopped stage's Resume is the primary with its ⌘↵ hint. */
-  it('draws Resume as the primary with ⌘↵, and ⌘↵ in the row presses it', async () => {
+  /* WI-A2-Stopped: a stopped stage's Resume is the primary with its chord's hint. */
+  it.each(CHORD_PLATFORMS)('draws Resume as the primary with $hint on $name, and that chord alone in the row presses it', async platform => {
+    runOn(platform);
     const exited = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
     const tab = { sessionId: 'build', running: false, exitCode: 137, resumable: true } as HostedAgentInfo;
     vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([tab]);
@@ -824,10 +843,28 @@ describe('the stage row', () => {
     show({ entry: entryOf(exited), agent: exited });
     const resume = await screen.findByRole('button', { name: 'Resume' });
     expect(resume).toHaveClass('primary');
-    expect(resume).toHaveTextContent('Resume⌘↵');
-    expect(resume).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
-    fireEvent.keyDown(stepsOf('Build')[0], { key: 'Enter', metaKey: true });
+    expect(resume).toHaveTextContent('Resume' + platform.hint);
+    expect(resume).toHaveAttribute('aria-keyshortcuts', platform.aria);
+    fireEvent.keyDown(stepsOf('Build')[0], { key: 'Enter', ...platform.otherChord });
+    expect(resumeAgent).not.toHaveBeenCalled();
+    fireEvent.keyDown(stepsOf('Build')[0], { key: 'Enter', ...platform.chord });
     await vi.waitFor(() => expect(resumeAgent).toHaveBeenCalledExactlyOnceWith('build'));
+  });
+
+  it.each(CHORD_PLATFORMS)("leaves out Resume's hint only off a Mac where it cuts the stage's words, on $name", async platform => {
+    runOn(platform);
+    /* The words have room beside a Mac's hint, and none beside a wider one. */
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      const hint = this.closest('.factory-stage-row__line')?.querySelector('kbd');
+      return this.matches('.factory-stage-row__words') && hint?.textContent === 'Ctrl+↵' ? 1 : 0;
+    });
+    onTestFinished(() => { width.mockRestore(); });
+    const exited = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
+    vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([{ sessionId: 'build', running: false, exitCode: 137, resumable: true } as HostedAgentInfo]);
+    show({ entry: entryOf(exited), agent: exited });
+    const resume = await screen.findByRole('button', { name: 'Resume' });
+    expect(resume.closest('[data-keys-out]') !== null).toBe(platform.name === 'Linux');
+    expect(resume).toHaveAttribute('aria-keyshortcuts', platform.aria);
   });
 
   /* WI-Linear-a5-Rerun: a stage whose agent ended without a hand-off reads
@@ -837,7 +874,7 @@ describe('the stage row', () => {
     const ended = ask('e1', { kind: 'next_agent', session_id: 'review', work_item_id: ID, opened_seq: 9, agent_name: 'Review', summary: '',
       handoff: { kind: 'ended', flow_agent: 'review', report_written: false } });
 
-    it('reads Stopped with why, marks its step stopped, and offers Run again ⌘↵ once, at the line\'s end', async () => {
+    it('reads Stopped with why, marks its step stopped, and offers Run again with its chord once, at the line\'s end', async () => {
       const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
       show({ entry: { ...entryOf(review, { flow_step: 'review', agent_step: 'fix_plan' }), asks: [ended] }, agent: review,
         answers: cards([ended], onAnswer) });
@@ -846,9 +883,9 @@ describe('the stage row', () => {
       const end = region().querySelector<HTMLElement>('.factory-stage-row__line .factory-stage-row__end')!;
       const rerun = await within(end).findByRole('button', { name: 'Run again' });
       expect(rerun).toHaveClass('primary');
-      expect(rerun).toHaveTextContent('Run again⌘↵');
+      expect(rerun).toHaveTextContent('Run againCtrl+↵');
       expect(screen.getAllByRole('button', { name: /^Run again/ })).toHaveLength(1);
-      fireEvent.keyDown(stepsOf('Review')[0], { key: 'Enter', metaKey: true });
+      fireEvent.keyDown(stepsOf('Review')[0], { key: 'Enter', ctrlKey: true });
       await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
       expect(onAnswer).toHaveBeenCalledWith('e1', expect.objectContaining({ decision: 'rerun', opened_seq: 9 }));
     });
@@ -875,7 +912,7 @@ describe('the stage row', () => {
       line([signOff(true)]);
       await waitFor(() => expect(end()).not.toBeEmptyDOMElement());
       expect(within(end()).getAllByRole('button').map(button => button.textContent))
-        .toEqual(['Send back to Build', 'Claude · Opus 5.5 · High', 'Start review⌘↵']);
+        .toEqual(['Send back to Build', 'Claude · Opus 5.5 · High', 'Start reviewCtrl+↵']);
       expect(within(end()).getByRole('button', { name: 'Start review' })).toHaveClass('primary');
       expect(within(end()).getByRole('group', { name: 'Sign-off Build is done: the fix and its test.' })).toHaveAttribute('data-factory-ask', 's1');
       expect(stepsOf('Build').map(step => step.textContent)).toEqual(['2 steps', 'Sign-off']);

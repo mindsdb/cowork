@@ -46,7 +46,8 @@
   "notifications": {
     "settings": {
       "title": "Notificações",
-      "intro": "Somente quando a janela do Cowork estiver em segundo plano. O Foco do macOS decide o que aparece.",
+      "intro": "Somente quando a janela do Cowork estiver em segundo plano. O modo Não perturbe do seu computador decide o que aparece.",
+      "introMac": "Somente quando a janela do Cowork estiver em segundo plano. O Foco do macOS decide o que aparece.",
       "notifyWhen": "Notificar quando",
       "dock": "Ícone do Dock",
       "asks": "Um agente precisa de você",
@@ -62,8 +63,9 @@
       "loadFailed": "Não foi possível carregar os ajustes de notificações.",
       "saveFailed": "Não foi possível salvar a alteração. Tente novamente."
     },
-    "unavailable": "O macOS não mostra notificações do Cowork. As solicitações só chegam aqui.",
+    "unavailable": "Seu computador não mostra notificações do Cowork. As solicitações só chegam aqui.",
     "systemSettings": "Abrir Ajustes do Sistema › Notificações",
+    "openSettings": "Abrir as configurações de notificações",
     "newAsks": "{count, plural, one {# nova} other {# novas}}",
     "banner": {
       "agentFailed": "{agent} falhou",
@@ -119,6 +121,8 @@
     "noteFirst": "Escreva uma nota primeiro.",
     "openWorkItem": "Abrir item de trabalho",
     "invalidStartLine": "Edite a linha de início antes de iniciar este agente.",
+    "startLineTooLong": "Esta linha de início é longa demais para uma aba do terminal. Encurte-a ou escolha Codex · MindsHub ou Anton.",
+    "startLineTooLongOnly": "Esta linha de início é longa demais para uma aba do terminal. Encurte-a.",
     "ended": "{agent} terminou sem repassar o trabalho.",
     "sentBackDraft": "O rascunho de {agent} foi devolvido",
     "sentBackWork": "O trabalho de {agent} foi devolvido",
@@ -230,11 +234,15 @@
     "defaultModel": "Modelo padrão",
     "defaultEffort": "Esforço padrão",
     "ultracode": "Ultracode",
-    "unsupported": "As abas do terminal exigem um Mac com Apple Silicon",
-    "unsupportedBody": "Iniciar fica desativado neste Mac.",
+    "unsupported": "As abas do Claude Code e do Codex não funcionam neste computador",
+    "unsupportedWindows": "As abas do Claude Code e do Codex ainda não funcionam no Windows",
+    "unsupportedIntelMac": "As abas do Claude Code e do Codex não funcionam em Macs com Intel",
+    "unsupportedBody": "Iniciar fica desativado para {pick}. Escolha Codex · MindsHub ou Anton em Agentes para iniciar {agent} neste computador.",
+    "unsupportedSignOffBody": "Iniciar fica desativado para {pick}. Escolha Codex · MindsHub ou Anton para {agent} neste cartão para iniciá-lo neste computador.",
+    "unsupportedOnlyBody": "Iniciar fica desativado para {pick}.",
     "cloneRequired": "Clone este repositório para iniciar um agente nele.",
     "cloneTitle": "Clone o repositório deste projeto",
-    "cloneBody": "{agent} trabalha em uma cópia local, e este repositório ainda não está neste Mac. Iniciar fica desativado até que esteja.",
+    "cloneBody": "{agent} trabalha em uma cópia local, e este repositório ainda não está neste computador. Iniciar fica desativado até que esteja.",
     "projectReadFailed": "Não foi possível ler os repositórios deste projeto",
     "projectReadFailedBody": "Iniciar fica desativado até que o Cowork consiga lê-los.",
     "preparing": "Preparando",
@@ -309,7 +317,7 @@
         "auto": "O modo auto do Claude Code decide as solicitações que pode. Gravações no Linear e no GitHub e pushes ainda precisam de você."
       }
     },
-    "cloneBodyNamed": "{agent} trabalha em uma cópia local, e este Mac ainda não tem nenhuma de: {repositories}. Iniciar fica desativado até que tenha."
+    "cloneBodyNamed": "{agent} trabalha em uma cópia local, e este computador ainda não tem nenhuma de: {repositories}. Iniciar fica desativado até que tenha."
   },
   "trySample": {
     "title": "Experimente com um exemplo",
@@ -343,12 +351,12 @@
   "start": {
     "couldNotStartTitle": "O Cowork não conseguiu iniciar este build",
     "serviceDidNotStart": "O serviço do Cowork não iniciou: {exitMessage}",
-    "workIsSafe": "Seus itens de trabalho e agentes estão seguros neste Mac.",
+    "workIsSafe": "Seus itens de trabalho e agentes estão seguros neste computador.",
     "ifItFailsAgain": "Se falhar de novo, faça checkout do commit anterior do factory-m0 e execute make dev novamente.",
     "showLog": "Mostrar o log",
     "quit": "Sair",
     "newerDataTitle": "Estes dados são de um commit mais recente do factory-m0",
-    "newerDataBody": "Um build mais recente alterou os dados de factory deste Mac, e este build não consegue lê-los. Atualize seu checkout para o commit mais recente do factory-m0 e execute make dev novamente."
+    "newerDataBody": "Um build mais recente alterou os dados de factory deste computador, e este build não consegue lê-los. Atualize seu checkout para o commit mais recente do factory-m0 e execute make dev novamente."
   },
   "connections": {
     "title": "Conexões",
@@ -879,7 +887,7 @@
       "full": "Um projeto pode ter no máximo {count} pastas extras.",
       "refusals": {
         "folder_not_absolute": "{folder} não é um caminho completo para uma pasta. Escolha a pasta de novo.",
-        "folder_missing": "{folder} não existe, ou o Cowork não consegue abri-la. Escolha uma pasta neste Mac.",
+        "folder_missing": "{folder} não existe, ou o Cowork não consegue abri-la. Escolha uma pasta neste computador.",
         "not_a_folder": "{folder} é um arquivo. Escolha uma pasta.",
         "inside_private_storage": "{folder} é a pasta de dados do Cowork, ou uma pasta dentro dela. Escolha uma pasta sua.",
         "contains_private_storage": "{folder} contém a pasta de dados do Cowork, então os agentes poderiam alterar os dados do próprio Cowork. Escolha uma pasta menor.",
@@ -1347,7 +1355,7 @@
       "codex_project_config_untrusted": "{file} adiciona {name}, e o Codex ainda não confia neste repositório",
       "codexProjectConfigUntrustedBody": "O Codex só carrega esse servidor em um repositório em que confia, e até lá o Cowork não consegue fazê-lo perguntar primeiro. Abra o repositório no Codex, escolha “Trust and continue” e tente de novo.",
       "codex_project_server_url_private": "{file} adiciona {name} em uma URL que pode conter um segredo",
-      "codexProjectServerUrlPrivateBody": "Para que esse servidor pergunte primeiro, o Cowork teria que passar a URL dele ao Codex na linha de comando, onde outros programas deste Mac podem lê-la. A URL tem um nome de usuário, uma consulta, um fragmento ou uma parte do caminho que parece uma chave. Qualquer um deles pode conter um segredo, então o Cowork não vai passá-la. Defina o servidor no seu próprio config.toml do Codex e tente de novo.",
+      "codexProjectServerUrlPrivateBody": "Para que esse servidor pergunte primeiro, o Cowork teria que passar a URL dele ao Codex na linha de comando, onde outros programas deste computador podem lê-la. A URL tem um nome de usuário, uma consulta, um fragmento ou uma parte do caminho que parece uma chave. Qualquer um deles pode conter um segredo, então o Cowork não vai passá-la. Defina o servidor no seu próprio config.toml do Codex e tente de novo.",
       "codex_server_name_unaddressable": "O Cowork não consegue fazer {name} perguntar primeiro no Codex",
       "codexServerNameUnaddressableBody": "Uma substituição de inicialização do Codex só alcança nomes formados por letras, dígitos e _ - : @ /. Renomeie ou desative isso no config.toml do Codex e tente de novo.",
       "codex_server_name_reserved": "O config.toml do Codex tem um servidor próprio chamado {name}",
@@ -1364,7 +1372,7 @@
       "shellReadExited": "{file} terminou com o código {exit}, então {agent} começa com um ambiente básico e o PATH da inicialização.",
       "shellReadTimedOut": "{file} levou mais de 10 segundos, então {agent} começa com um ambiente básico e o PATH da inicialização.",
       "shellReadEmpty": "{file} não deu nenhum ambiente ao Cowork, então {agent} começa com um ambiente básico e o PATH da inicialização.",
-      "shellReadUnsupported": "O Cowork só lê a configuração do seu shell no macOS, então {agent} começa com um ambiente básico e o PATH da inicialização.",
+      "shellReadUnsupported": "O Cowork não lê a configuração do seu shell no Windows, então {agent} começa com um ambiente básico e o PATH da inicialização.",
       "claude_version_unread": "O Cowork não conseguiu ler sua versão do Claude Code, então você responde às perguntas de {agent} no Terminal dele.",
       "codexVersionUnread": "O Cowork não conseguiu ler sua versão do Codex, então talvez não registre esta aba por completo.",
       "claude_below_2_1_310": "Atualize o Claude Code para registrar por completo os subagentes e as gravações em cache",
@@ -1433,8 +1441,8 @@
     "failed": {
       "config_unreadable": "o Cowork não conseguiu ler as configurações de permissão do agente",
       "go_check_unanswered": "o serviço do Cowork não respondeu a tempo",
-      "start_line_refused": "a linha inicial é o nome de um comando do Claude Code",
-      "codexStartLineRefused": "a linha inicial está vazia ou tem um caractere que o Codex não aceita",
+      "start_line_refused": "a linha inicial é o nome de um comando do Claude Code ou é longa demais",
+      "codexStartLineRefused": "a linha inicial está vazia, é longa demais ou tem um caractere que o Codex não aceita",
       "model_refused": "o {cli} não aceita este nome de modelo",
       "effort_refused": "o {cli} não aceita este esforço",
       "permission_mode_refused": "o {cli} não aceita este modo de permissão",
@@ -1862,7 +1870,7 @@
   "userTerminal": {
     "title": "Terminal",
     "tabs": "Abas do terminal",
-    "newKey": "Novo terminal (⌘T)",
+    "newKey": "Novo terminal ({shortcut})",
     "newIn": "Novo terminal em",
     "newInAnother": "Novo terminal em outra pasta",
     "thisProject": "este projeto",
@@ -1899,7 +1907,7 @@
     "newFailed": "Não foi possível abrir um novo terminal.",
     "renameFailed": "Não foi possível renomear a aba.",
     "closeFailed": "Não foi possível fechar a aba.",
-    "toggle": "Terminal (⌘J)",
+    "toggle": "Terminal ({shortcut})",
     "screenReaderPrompt": "Entrada do terminal",
     "screenReaderTooMuch": "Saída demais para anunciar, navegue pelas linhas manualmente para lê-las",
     "settings": {
@@ -1909,7 +1917,8 @@
       "defaultShellHelp": "Uma nova aba abre seu shell de login. Escolha outro para as novas abas.",
       "loginShell": "{shell} (seu shell de login)",
       "screenReader": "Modo de leitor de tela",
-      "screenReaderHelp": "Cada aba do painel Terminal é lida linha por linha pelo VoiceOver, inclusive as abertas. Desativado por padrão.",
+      "screenReaderHelp": "Cada aba do painel Terminal é lida linha por linha pelo seu leitor de tela, inclusive as abertas. Desativado por padrão.",
+      "screenReaderHelpMac": "Cada aba do painel Terminal é lida linha por linha pelo VoiceOver, inclusive as abertas. Desativado por padrão.",
       "loading": "Carregando…",
       "loadFailed": "Não foi possível carregar as configurações do terminal.",
       "saveFailed": "Não foi possível salvar a alteração."
@@ -1983,8 +1992,8 @@
   },
   "records": {
     "title": "Registros",
-    "lead": "O que os agentes fizeram, o tempo e o custo deles e as cópias das transcrições deles no Cowork, guardados neste Mac.",
-    "onThisMac": "Neste Mac",
+    "lead": "O que os agentes fizeram, o tempo e o custo deles e as cópias das transcrições deles no Cowork, guardados neste computador.",
+    "onThisComputer": "Neste computador",
     "deleteAll": {
       "title": "Excluir todos os registros",
       "text": "A visualização do chat, o tempo e o custo e a cópia da transcrição de cada agente. Os agentes em execução continuam em execução.",
@@ -1992,7 +2001,7 @@
     },
     "confirm": {
       "title": "Excluir todos os registros do Factory?",
-      "body": "Isso exclui deste Mac a visualização do chat de cada agente, o tempo e o custo dele e as cópias das transcrições no Cowork. Seus itens de trabalho, descobertas, notas e PRs ficam.",
+      "body": "Isso exclui deste computador a visualização do chat de cada agente, o tempo e o custo dele e as cópias das transcrições no Cowork. Seus itens de trabalho, descobertas, notas e PRs ficam.",
       "note": "Não é possível desfazer isso.",
       "confirm": "Excluir todos os registros",
       "deleting": "Excluindo…"
@@ -2001,9 +2010,9 @@
     "pending": {
       "named": "{organization} ainda tem registros. Eles serão excluídos na próxima vez que ela iniciar.",
       "namedUnmarked": "{organization} ainda tem registros. Exclua todos os registros de novo para excluí-los.",
-      "notServedAgain": "Uma organização da qual você não faz mais parte ainda tem registros neste Mac. O Cowork vai excluí-los na próxima vez que iniciar.",
-      "unnamed": "Ainda há registros neste Mac que o Cowork não consegue associar a nenhuma organização.",
-      "unnamedUnmarked": "Ainda há registros neste Mac que o Cowork não consegue associar a nenhuma organização. Exclua todos os registros de novo para excluí-los."
+      "notServedAgain": "Uma organização da qual você não faz mais parte ainda tem registros neste computador. O Cowork vai excluí-los na próxima vez que iniciar.",
+      "unnamed": "Ainda há registros neste computador que o Cowork não consegue associar a nenhuma organização.",
+      "unnamedUnmarked": "Ainda há registros neste computador que o Cowork não consegue associar a nenhuma organização. Exclua todos os registros de novo para excluí-los."
     }
   },
   "standards": {

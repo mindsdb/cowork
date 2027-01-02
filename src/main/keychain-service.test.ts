@@ -8,6 +8,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // so pin it directly: a flipped condition would either orphan prod tokens or
 // leak tokens across channels.
 
+/* On Linux, opening the store writes an entry of its own, which password-store.test.ts covers. */
+Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+
 const keytar = {
   getPassword: vi.fn().mockResolvedValue(null),
   setPassword: vi.fn().mockResolvedValue(undefined),
@@ -37,6 +40,9 @@ const fallback = {
   getFallbackPassword: vi.fn().mockReturnValue(null),
   setFallbackPassword: vi.fn(),
   deleteFallbackPassword: vi.fn(),
+  setFallbackDeleted: vi.fn(),
+  waitingAccounts: vi.fn().mockReturnValue([]),
+  waitingChange: vi.fn().mockReturnValue(undefined),
 };
 vi.mock('./keychain-fallback', () => fallback);
 

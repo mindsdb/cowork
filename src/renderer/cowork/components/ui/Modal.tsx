@@ -35,6 +35,7 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import { Dialog } from '@base-ui/react/dialog';
 import Ico from '../Icons';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
+import { CLOSES_FOR_SIGN_IN_TAB, useCloseForSignInTab } from '../../terminal/signInTab';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -63,6 +64,16 @@ const SIZES = {
   sm: { width: 'min(480px, 92vw)',  maxHeight: 'min(480px, 86vh)' },
   md: { width: 'min(720px, 92vw)',  maxHeight: 'min(640px, 86vh)' },
   lg: { width: 'min(1080px, 94vw)', maxHeight: 'min(820px, 88vh)' },
+};
+
+// How tall a dialog can be and stay clear of the window buttons that Linux
+// draws over the page's top end. Elsewhere the variable is 0 (globals.css) and
+// no dialog is this tall: 100vh, because 100dvh shrinks with a phone browser's
+// toolbar. A dialog at the top starts below them instead.
+const CLEAR_OF_WINDOW_BUTTONS: Partial<Record<NonNullable<ModalProps['placement']>, string>> = {
+  center: 'calc(100vh - 2 * var(--window-controls-height, 0px))',
+  left: 'calc(100dvh - 16px - var(--window-controls-height, 0px))',
+  right: 'calc(100dvh - 16px - var(--window-controls-height, 0px))',
 };
 
 // Z-index layer map. Codified so adding a new modal doesn't mean
@@ -112,6 +123,10 @@ export interface ModalProps {
   initialFocus?: Dialog.Popup.Props['initialFocus'];
   /** Where focus goes when the dialog closes, as Base UI's `Dialog.Popup` takes it. */
   finalFocus?: Dialog.Popup.Props['finalFocus'];
+  /** For a dialog that can show the harness rows: it closes as a row's Sign in opens its tab in the Terminal panel, and leaves focus to that tab. */
+  closesForSignInTab?: boolean;
+  /** For a dialog whose owner hides it, with its draft, while a sign-in tab needs the Terminal (useWaitForSignInTab): it leaves focus to that tab too. */
+  waitsForSignInTab?: boolean;
   children?: ReactNode;
 }
 
@@ -157,6 +172,8 @@ export function Modal({
   slotStyles,
   initialFocus, // Base UI's Dialog.Popup initialFocus: where focus goes when the dialog opens.
   finalFocus, // Base UI's Dialog.Popup finalFocus: where focus goes when the dialog closes.
+  closesForSignInTab = false,
+  waitsForSignInTab = false,
   children,
 }: ModalProps) {
   const sz = SIZES[size] || SIZES.md;
@@ -165,6 +182,9 @@ export function Modal({
   // the box the keyboard leaves and clears the status bar and home indicator.
   // Small modals (confirmations) stay cards.
   const { isMobile } = useBreakpoint();
+  const cap = CLEAR_OF_WINDOW_BUTTONS[placement];
+  const tallest = maxHeight || sz.maxHeight;
+  const cappedMaxHeight = cap ? `min(${typeof tallest === 'number' ? `${tallest}px` : tallest}, ${cap})` : tallest;
   const sheet = fullBleed || (isMobile && size !== 'sm' && placement === 'center');
   const backdropCloses = dismissible && closeOnBackdrop;
   const escCloses = dismissible && closeOnEsc;
@@ -204,6 +224,9 @@ export function Modal({
     return () => clearTimeout(timer);
   }, [open]);
 
+  const leavesForSignInTab = closesForSignInTab || waitsForSignInTab;
+  const signInTabFocus = useCloseForSignInTab(open && leavesForSignInTab, () => { if (closesForSignInTab) onClose?.(); });
+
   // The element that had focus as the dialog opened, read as it renders
   // open, before Base UI moves focus into it. It stays after a close, which
   // the return below reads.
@@ -215,7 +238,7 @@ export function Modal({
   // button the user never chose, such as Sign off, which the next Space or
   // Enter presses. Focus goes back to the element itself instead, unless it
   // moved out of the dialog meanwhile.
-  const returnFocus = finalFocus ?? (() => {
+  const returnFocus = signInTabFocus ?? finalFocus ?? (() => {
     const from = opening.from;
     if (!(from instanceof HTMLElement) || from === document.body || !from.isConnected || from.tabIndex >= 0) return true;
     queueMicrotask(() => {
@@ -248,15 +271,18 @@ export function Modal({
           }}
         />
         <Dialog.Viewport
+          // The second press of that double click takes no focus from the dialog either.
+          onMouseDown={(event) => { if (event.detail >= 2 && event.target === event.currentTarget) event.preventDefault(); }}
           style={{
             position: 'fixed', inset: 0, zIndex: z,
-            display: 'flex', alignItems: placement === 'top' || sheet ? 'flex-start' : placement === 'bottom' ? 'flex-end' : 'center',
+            display: 'flex', alignItems: placement === 'top' || sheet ? 'flex-start' : placement === 'bottom' || placement === 'left' || placement === 'right' ? 'flex-end' : 'center',
             justifyContent: placement === 'left' ? 'flex-start' : placement === 'right' ? 'flex-end' : 'center',
             // `top`: command-palette anchoring, so the box grows downward as results arrive.
-            ...(placement === 'top' ? { paddingTop: 'min(14vh, 120px)' } : {}),
-            ...(placement === 'right' ? { paddingRight: 8 } : {}),
+            ...(placement === 'top' ? { paddingTop: 'max(min(14vh, 120px), calc(var(--window-controls-height, 0px) + 8px))' } : {}),
+            ...(placement === 'right' ? { paddingRight: 8, paddingBottom: 8 } : {}),
             ...slotStyles?.viewport,
             ...(placement === 'left' ? {
+              paddingBottom: 8,
               paddingLeft: `max(8px, min(${leftOffset}px, calc(100vw - ${typeof width === 'number' ? `${width}px` : width || sz.width} - 8px)))`,
             } : {}),
             WebkitAppRegion: 'no-drag',
@@ -264,6 +290,7 @@ export function Modal({
         >
           <Dialog.Popup
             aria-modal="true"
+            {...(leavesForSignInTab && CLOSES_FOR_SIGN_IN_TAB)}
             ref={popupRef}
             initialFocus={initialFocus}
             finalFocus={returnFocus}
@@ -281,7 +308,7 @@ export function Modal({
                   }
                 : {
                     width: width || sz.width,
-                    ...(height ? { height } : { maxHeight: maxHeight || sz.maxHeight }),
+                    ...(height ? { height, maxHeight: cap } : { maxHeight: cappedMaxHeight }),
                     background: 'var(--surface)',
                     border: '1px solid var(--line)',
                     borderRadius: placement === 'bottom' ? '18px 18px 0 0' : 14,

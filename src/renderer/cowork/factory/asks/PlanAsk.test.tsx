@@ -446,7 +446,7 @@ describe("a Claude Code agent's own plan as its row", () => {
     const group = askRow('Plan approval Build’s plan is ready');
     expect(group).not.toHaveTextContent('ExitPlanMode');
     expect(group.querySelector('[data-kind="plan_review"]')).not.toBeNull();
-    expect(rowButtons(group)).toEqual(['Approve build planCtrl↵', 'Details']);
+    expect(rowButtons(group)).toEqual(['Approve build planCtrl+↵', 'Details']);
     expect(within(group).getByRole('button', { name: /Approve build plan/ })).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
     expect(screen.queryByRole('button', { name: 'Keep planning' })).toBeNull();
     await userEvent.click(within(group).getByRole('button', { name: /Approve build plan/ }));
@@ -456,7 +456,7 @@ describe("a Claude Code agent's own plan as its row", () => {
   it('reads as Review’s fix plan at its Fix plan step, with Approve fix plan', () => {
     render(rows([plan], { agentRow: () => row('review', 'high', 'fix_plan') }));
     const group = askRow('Plan approval Review’s fix plan is ready');
-    expect(rowButtons(group)).toEqual(['Approve fix planCtrl↵', 'Details']);
+    expect(rowButtons(group)).toEqual(['Approve fix planCtrl+↵', 'Details']);
   });
 
   it('holds the plan, its effort, the input, Keep planning and Approve build plan in Details', async () => {
@@ -997,8 +997,8 @@ describe("the plan's Effort and Ultracode rows", () => {
     expect(screen.getByRole('button', { name: 'Approve fix plan' })).toBeVisible();
     view.rerender(cards([suggestsHigh], { inAgentView: true, agentRow: () => row('build', 'high', 'plan') }));
     const approve = screen.getByRole('button', { name: 'Approve build plan' });
-    expect(approve).toHaveTextContent(/^Approve build planCtrl↵$/);
-    expect(within(approve).getByText('Ctrl↵')).toHaveAttribute('aria-hidden', 'true');
+    expect(approve).toHaveTextContent(/^Approve build planCtrl\+↵$/);
+    expect(within(approve).getByText('Ctrl+↵')).toHaveAttribute('aria-hidden', 'true');
     /* The folded line keeps its button bare. */
     fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' });
     expect(screen.getByRole('button', { name: 'Approve build plan' })).toHaveTextContent(/^Approve build plan$/);

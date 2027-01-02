@@ -8,6 +8,7 @@ import { useHarnessAccountSignIn } from '../account/HarnessAccountSignIn';
 import { Menu, MenuPlainItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { cn } from '../../lib/cn';
+import { useCloseForSignInTab } from '../../terminal/signInTab';
 import { useCliVersions } from '../useCliVersions';
 import { harnessOptions, type HarnessAvailability, type HarnessPath } from './harnessOptions';
 import './harness-menu.css';
@@ -271,6 +272,12 @@ export function HarnessMenu<Path extends HarnessPath>({ availability, agent, val
     button.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     button.focus({ preventScroll: true });
   }, [focusOnMount]);
+  const [open, setOpen] = useState(false);
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    onOpenChange?.(next);
+  };
+  const finalFocus = useCloseForSignInTab(open, () => changeOpen(false));
   const heading = useId();
   const options = harnessOptions(availability);
   const selected = options.find(row => row.path === value);
@@ -285,7 +292,7 @@ export function HarnessMenu<Path extends HarnessPath>({ availability, agent, val
       {trailing}
       <ChevronDown size={12} aria-hidden />
     </button>}
-    openTriggerFill={inComposer} onOpenChange={onOpenChange} aria-labelledby={heading}
+    openTriggerFill={inComposer} open={open} onOpenChange={changeOpen} finalFocus={finalFocus} aria-labelledby={heading}
     anchor={frame} align="start" sideOffset={8} width={rowLabel ? undefined : 'anchor'}
     collisionPadding={0} collisionAvoidance={{ side: 'flip', align: 'shift' }}
     popupClassName={cn(POPUP_CLASSES, rowLabel && 'min-w-0 work-picks-harness-menu')}>

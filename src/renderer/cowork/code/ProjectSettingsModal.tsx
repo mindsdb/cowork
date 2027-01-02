@@ -534,6 +534,7 @@ export function ProjectSettingsModal({
       maxHeight="min(720px, 88vh)"
       labelledBy="code-project-settings-title"
       dismissible={!busy && !skillsSaving && !cloning}
+      waitsForSignInTab
     >
       <ModalHeader
         id="code-project-settings-title"

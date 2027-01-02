@@ -16,6 +16,7 @@ vi.mock('./lib/deployment', () => ({ PLATFORM_UI: true }));
 vi.mock('./platform/host', () => ({ host: {
   isWeb: true,
   isMac: () => false,
+  hasWindowButtonOverlay: () => false,
   checkConfigured: mocks.checkConfigured,
   readSettings: async () => ({}),
   checkInstall: async () => ({ antonInstalled: true, serverDepsReady: true }),

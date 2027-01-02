@@ -1,4 +1,4 @@
-import type { StartHarness } from './factory-contract';
+import { TRAY_CODEX_TAB_PROMPT_MAX_BYTES, type StartHarness } from './factory-contract';
 
 /*
  * Every word claude 2.1.335 runs as something other than a session when it is
@@ -37,9 +37,15 @@ const REFUSED_START_LINES: ReadonlySet<string> = new Set([...CLAUDE_COMMAND_WORD
    arrive as written. */
 export const LONE_SURROGATE = /\p{Cs}/u;
 
+/* A terminal tab's start line is one argument of its CLI, so it takes the
+   limit a Codex reopen's prompt has. */
+export function isLongStartLine(startLine: string): boolean {
+  return new TextEncoder().encode(startLine).length > TRAY_CODEX_TAB_PROMPT_MAX_BYTES;
+}
+
 export function isRefusedStartLine(startLine: string): boolean {
   if (startLine.trim() === '') return true;
-  if (startLine.includes('\0') || LONE_SURROGATE.test(startLine)) return true;
+  if (startLine.includes('\0') || LONE_SURROGATE.test(startLine) || isLongStartLine(startLine)) return true;
   return REFUSED_START_LINES.has(startLine) || REFUSED_START_LINES.has(startLine.trim());
 }
 
@@ -49,12 +55,13 @@ export function isRefusedStartLine(startLine: string): boolean {
    refuses the same hand-off answer with 422 codex_start_line_shell. */
 export function isRefusedCodexStartLine(startLine: string): boolean {
   return startLine.trim() === '' || startLine.includes('\0') || LONE_SURROGATE.test(startLine)
-    || startLine.trimStart().startsWith('!');
+    || isLongStartLine(startLine) || startLine.trimStart().startsWith('!');
 }
 
 /* The Engine create contract and the hand-off answer count Unicode code
    points. Each hosted harness refuses its own lines: Claude Code its command
-   and flag words, a Codex tab a leading `!`. */
+   and flag words, a Codex tab a leading `!`, and both a line too long for
+   one argument. */
 export function validHandoffStartLine(value: string, harness: StartHarness): boolean {
   if (!value.trim() || value.includes('\0') || LONE_SURROGATE.test(value)) return false;
   if (value.length > 200_000 && Array.from(value).length > 200_000) return false;

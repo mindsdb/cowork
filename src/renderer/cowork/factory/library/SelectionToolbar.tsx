@@ -7,7 +7,7 @@
  * which its buttons act on. It is one Tab stop: the arrow keys, Home and End
  * move along it.
  */
-import { useLayoutEffect, useRef, type MouseEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Bold, ChevronDown, Code, Italic, Link, List, Type } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
@@ -20,6 +20,7 @@ import Kbd from '../../components/ui/Kbd';
 import Menu from '../../components/ui/Menu';
 import { MoreMenu, type MoreMenuItem } from '../../components/ui/MoreMenu';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { useKeysGiveWay } from '../../components/ui/useKeysGiveWay';
 import { useElementWidthOf } from '../../hooks/useElementWidth';
 import { shiftShortcut, shiftShortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { visibleBand } from '../../lib/visibleBand';
@@ -126,7 +127,13 @@ export function SelectionToolbar({
   const { t: library } = useTranslation('factoryLibrary');
   const { t } = useTranslation('factory');
   const { t: docs } = useTranslation('docs');
-  const toolbar = useRef<HTMLDivElement>(null);
+  const toolbar = useRef<HTMLDivElement | null>(null);
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const keysOut = useKeysGiveWay(row);
+  const attach = useCallback((element: HTMLDivElement | null) => {
+    toolbar.current = element;
+    setRow(element);
+  }, []);
   const width = useElementWidthOf(container);
   const size = width > 0 && width < NARROW_COLUMN ? 'xs' : 'sm';
   useLayoutEffect(() => {
@@ -144,7 +151,7 @@ export function SelectionToolbar({
     {t(`tray.toolbar.${name}`)}<Kbd aria-hidden="true">{shiftShortcut(SELECTION_KEYS[name])}</Kbd>
   </Button>;
 
-  return <div ref={toolbar} role="toolbar" aria-label={t('tray.toolbar.label')} aria-orientation="horizontal"
+  return <div ref={attach} data-keys-out={keysOut ? '' : undefined} role="toolbar" aria-label={t('tray.toolbar.label')} aria-orientation="horizontal"
     className="library-tray-toolbar" tabIndex={-1} onMouseDown={keepSelection} onKeyDown={onKeyDown}>
     {picking ? <>
       <Button variant="subtle" size={size} disabled={saving} onClick={onAttach}>{library('margin.attach')}</Button>

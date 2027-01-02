@@ -123,8 +123,8 @@ describe('personal harness sign-in', () => {
     io.show.mockRejectedValueOnce(new Error('no Terminal'));
     const second = openPersonalHarnessSignIn('codexOwn');
     expect(second).toBe(first);
-    expect(io.show).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(io.login).toHaveBeenCalledExactlyOnceWith('/own/bin/codex', ['login'], env));
+    expect(io.show).toHaveBeenCalledExactlyOnceWith('codexOwn');
+    await vi.waitFor(() => expect(io.login).toHaveBeenCalledExactlyOnceWith('codexOwn', '/own/bin/codex', ['login'], env));
     expect(io.shell).toHaveBeenCalledExactlyOnceWith({ fresh: true });
     finish(false);
     await expect(first).resolves.toBe(false);
@@ -147,6 +147,6 @@ describe('personal harness sign-in', () => {
     answer(1, '{"loggedIn":false,"authMethod":"none"}', '');
     io.login.mockRejectedValue(new Error(fragment));
     await expect(openPersonalHarnessSignIn('claudeOwn')).resolves.toBe(false);
-    expect(io.login).toHaveBeenCalledExactlyOnceWith('/own/bin/claude', ['auth', 'login'], env);
+    expect(io.login).toHaveBeenCalledExactlyOnceWith('claudeOwn', '/own/bin/claude', ['auth', 'login'], env);
   });
 });

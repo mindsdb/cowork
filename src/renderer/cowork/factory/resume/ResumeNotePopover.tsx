@@ -14,6 +14,7 @@ import { useNow } from '../inbox/useNow';
 import { NoteByline } from './NoteByline';
 import { editedMarkdown, noteFields } from './resumeNoteFields';
 import './resume-note.css';
+import { popupPadding } from '../../components/ui/popupPadding';
 
 export type Notice = 'stale' | 'unavailable' | 'wrongWriter';
 /* Why the last Resume typed nothing, and whose Terminal held it: the agent's, or its coordinator's. */
@@ -164,7 +165,7 @@ export function ResumeNotePopover({ anchor, agentName, preview, paused, notice, 
     if (!open && !busy && (preview || status || details.reason === 'escape-key')) onClose();
   }}>
     <Popover.Portal>
-      <Popover.Positioner anchor={anchor ?? document.body} side="bottom" align="end" sideOffset={5} collisionPadding={12}
+      <Popover.Positioner anchor={anchor ?? document.body} side="bottom" align="end" sideOffset={5} collisionPadding={popupPadding(12)}
         className="resume-note__positioner">
         <Popover.Popup className="resume-note" aria-labelledby={headingId} role="dialog" initialFocus={closeButton}
           finalFocus={() => anchor?.isConnected ? anchor : true}>

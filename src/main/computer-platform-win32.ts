@@ -25,8 +25,8 @@ import * as path from 'path';
 import { normalizeKey, WINDOWS_TALK_SHORTCUT_CHOICES, type PrivacyPane } from '../shared/computer-contract';
 import type { AppMatchOptions, InstalledApp } from './computer-actions';
 import { createHelperBrowserTabs } from './browser-tabs-win32';
-import { repositoryRoot } from './computer-platform-darwin';
 import type { ComputerPlatform, ExecFile, HelperLocation, PlatformDeps } from './computer-platform';
+import { repositoryRoot } from './repository-root';
 
 export const WINDOWS_HELPER_BINARY_NAME = 'CoworkComputerHelper.exe';
 

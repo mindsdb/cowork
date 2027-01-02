@@ -59,6 +59,7 @@ import { canTakeOffRepository, repositoriesRefusal, saveRepositories } from './w
 import { holdsRepositories, REOPEN_WAIT_MS, reopenedSince, sameRepositories, type AwaitedReopen } from './startCardReopen';
 import { readProjectRepositories, useProjectRepositories, type ProjectRepositoriesRead } from './useProjectRepositories';
 import './start-card-repositories.css';
+import { popupPadding } from '../../components/ui/popupPadding';
 
 /* The rows the list shows before "+ N more repositories". */
 const LISTED_ROWS = 5;
@@ -510,7 +511,7 @@ export function StartCardRepositories({ projectId, edits, suggested = NONE_SUGGE
         not the card's Details behind it. */}
     <Popover.Root open={listed !== null} onOpenChange={next => { if (!next) closeList(); }}>
       <Popover.Portal>
-        <Popover.Positioner anchor={field} side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
+        <Popover.Positioner anchor={field} side="bottom" align="start" sideOffset={6} collisionPadding={popupPadding()} style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-filter-popup factory-wi-repos__menu" aria-label={t('workItemPage.startCard.repositories.others')}
             onKeyDown={moveFocus} initialFocus={search} finalFocus={addButton} {...{ [KEEPS_CLICK_FOCUS]: '' }}>
             {listed !== null && <RepositoryList options={listed} checked={ids} search={search} disabled={disabled}

@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch';
+import { shortcutKey } from '../../../shared/letter-key';
+import { ctrlTerminalChord } from '../../../shared/user-terminal-chords';
 import { useTranslation } from '../../lib/i18n';
+import { usesMacShortcuts } from '../lib/shortcutLabel';
 import { FACTORY_TERMINAL_FONT_SIZE, FACTORY_TERMINAL_LINE_HEIGHT, loadTerminalFont, terminalFontFamily } from './terminalFont';
 import { terminalFindKey } from './terminalFind';
-import { isFactoryField } from '../factory/keys/factoryKeys';
+import { isFactoryField, terminalOwnsLetterChord } from '../factory/keys/factoryKeys';
 import { loadTerminalLinks } from './terminalLinks';
 import { TERMINAL_SCROLLBACK_LINES, terminalTheme, type TerminalForeground } from './terminalTheme';
 
@@ -36,7 +39,7 @@ export type TerminalInputWatch = (term: Terminal, root: HTMLElement) => () => vo
 
 export type TerminalKeyAction = 'copy' | 'leave' | 'window' | 'terminal';
 
-export type TerminalKey = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey'>;
+export type TerminalKey = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>;
 
 /* What a view tells its caller once it has drawn the replay and takes input. */
 export interface TerminalReadyInfo {
@@ -51,12 +54,19 @@ export interface TerminalReadyInfo {
  * macOS terminal app. Every other Cmd chord but Cmd+A reaches the window's
  * shortcuts, and xterm leaves Cmd+V's paste to the browser. Everything else,
  * Tab and Esc included, goes to the process.
+ *
+ * Off a Mac, Ctrl+Shift+Esc leaves and Ctrl+Shift+C copies, as in a Linux
+ * terminal app, and the Terminal panel's own keys reach the window too. xterm
+ * leaves the pastes of Ctrl+Shift+V and Shift+Insert, and Ctrl+Insert's copy,
+ * to the browser.
  */
-export function terminalKeyAction(event: Pick<TerminalKey, 'key' | 'metaKey'>, hasSelection: boolean): TerminalKeyAction {
-  const key = event.key.toLowerCase();
-  if (event.metaKey && key === 'escape') return 'leave';
-  if (event.metaKey && key === 'c' && hasSelection) return 'copy';
+export function terminalKeyAction(event: TerminalKey, hasSelection: boolean, mac = usesMacShortcuts()): TerminalKeyAction {
+  const key = mac ? event.key.toLowerCase() : shortcutKey(event);
+  const command = mac ? event.metaKey : event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey;
+  if (command && key === 'escape') return 'leave';
+  if (command && key === 'c' && hasSelection) return 'copy';
   if (event.metaKey && key !== 'a') return 'window';
+  if (!mac && ctrlTerminalChord(event)) return 'window';
   return 'terminal';
 }
 
@@ -110,7 +120,7 @@ interface TerminalViewProps {
   /* Lets the find keys (terminalFind.ts) pass to the caller's find bar
      instead of the process. Read when the terminal opens. */
   findKeys?: boolean;
-  /* Holds the element Cmd+Esc returns focus to, for a caller whose views
+  /* Holds the element the leave key returns focus to, for a caller whose views
      mount again over the same place, such as a tab's Restart. The view starts
      from the element it holds, and writes back each origin it remembers or
      clears. A caller keeps the same holder. */
@@ -156,8 +166,9 @@ interface TerminalViewProps {
  * focusOnReady says. A page that fails to load replays nothing. Unmounting closes only the view:
  * the process keeps running.
  *
- * Cmd+Esc returns focus to the element that had it before the terminal, or
- * leaves the terminal when none did, and the process gets no keystroke. A
+ * Cmd+Esc, or Ctrl+Shift+Esc off a Mac, returns focus to the element that had
+ * it before the terminal, or leaves the terminal when none did, and the
+ * process gets no keystroke. A
  * program that turned on focus reporting gets its focus-out report.
  */
 export function TerminalView({ source, label, className, preface = null, screenReaderMode = false, focusOnReady = true, sizesProcess = true, processKey, answersStartupQueries = false, focusRef, terminalRef, findKeys = false, returnFocusRef, onReady, watchInput, onError, foreground = '--ink-2', keyAction = terminalKeyAction, lineHeight = FACTORY_TERMINAL_LINE_HEIGHT, minimumContrastRatio = 4.5, drawsWhileHidden = false }: TerminalViewProps) {
@@ -356,6 +367,30 @@ export function TerminalView({ source, label, className, preface = null, screenR
         }
         return false;
       });
+      /* xterm sends nothing for the key after a lone AltGr or a dead key,
+         since it waits for the character the two make. A Ctrl chord makes
+         none, so the view sends the control character xterm makes from its
+         keyCode. A chord xterm took is prevented by the time it gets here, and
+         a chord that is itself a dead key makes no control character. */
+      const sendDroppedChord = (event: KeyboardEvent) => {
+        if (event.defaultPrevented || event.key === 'Dead' || event.target !== term.textarea || !terminalOwnsLetterChord(event)
+          || actionOf(event, term.hasSelection()) !== 'terminal') return;
+        event.preventDefault();
+        term.input(String.fromCharCode(event.keyCode - 64));
+      };
+      container.addEventListener('keydown', sendDroppedChord);
+      unsubscribe.push(() => container.removeEventListener('keydown', sendDroppedChord));
+      /* A key pressed in the list xterm draws for a screen reader never
+         reaches xterm's key handler, so off a Mac the view copies there
+         itself. xterm makes text selected in the list its own selection. */
+      const copyFromList = (event: KeyboardEvent) => {
+        if (usesMacShortcuts() || event.defaultPrevented || event.target === term.textarea
+          || actionOf(event, term.hasSelection()) !== 'copy') return;
+        event.preventDefault();
+        void navigator.clipboard.writeText(term.getSelection());
+      };
+      container.addEventListener('keydown', copyFromList);
+      unsubscribe.push(() => container.removeEventListener('keydown', copyFromList));
 
       let drawnSeq = 0;
       let pending: TerminalViewChunk[] | null = [];

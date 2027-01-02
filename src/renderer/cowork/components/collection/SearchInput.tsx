@@ -1,5 +1,5 @@
 // Search input for collection toolbars: `<Input>` with a leading magnifier and
-// a trailing shortcut hint (⌘K by default; pass "" or null to hide it, e.g.
+// a trailing shortcut hint (⌘K, or Ctrl+K off a Mac, by default; pass "" or null to hide it, e.g.
 // when the page doesn't wire `useCollectionShortcut`). Width flexes within
 // FilterRow's flex container; pass a custom `placeholder` per view.
 
@@ -7,6 +7,7 @@ import type { Ref } from 'react';
 import Ico from '../Icons';
 import { Input } from '../ui/Input';
 import { Kbd } from '../ui/Kbd';
+import { shortcut as shortcutHint } from '../../lib/shortcutLabel';
 import { useTranslation } from '../../../lib/i18n';
 
 export interface SearchInputProps {
@@ -26,7 +27,7 @@ export function SearchInput({
   inputRef,
   placeholder: placeholderProp,
   ariaLabel: ariaLabelProp,
-  shortcut = '⌘K',
+  shortcut = shortcutHint('K'),
   disabled,
 }: SearchInputProps) {
   const { t } = useTranslation('library');

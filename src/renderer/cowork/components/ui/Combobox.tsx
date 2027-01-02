@@ -60,6 +60,7 @@ import { useTranslation } from '../../../lib/i18n';
 import Spinner from './Spinner';
 import { Tooltip } from './Tooltip';
 import { PickerMenuHeading, triggerVariants, type OpenChangeDetails } from './Select';
+import { popupPadding } from './popupPadding';
 
 const CARET_UP_DOWN = <Icon of={ChevronsUpDown} size={12} />;
 const CARET_DOWN = <Icon of={ChevronDown} size={12} />;
@@ -270,6 +271,7 @@ export function Combobox({
           className="box-border outline-none"
           sideOffset={sideOffset}
           align={align}
+          collisionPadding={popupPadding()}
           style={{ zIndex }}
           disableAnchorTracking={disableAnchorTracking}
         >

@@ -104,6 +104,7 @@
     "forward": "Adelante",
     "toggleTerminal": "Mostrar u ocultar la terminal",
     "newTerminal": "Nueva pestaña de terminal",
+    "copyTerminal": "Copiar de la terminal",
     "leaveTerminal": "Salir de la terminal",
     "click": "clic",
     "tabs": "Pestañas",
@@ -123,7 +124,7 @@
     "row": "Seleccionar {title}",
     "all": "Selección: {selected} de {total}",
     "count": "Selección: {count}",
-    "hint": "J y K para moverte · ↵ para abrir · ⇧J para ampliar la selección · Mayús-clic para seleccionar un rango · ⌘A para seleccionar todo · Esc para borrar la selección",
+    "hint": "J y K para moverte · ↵ para abrir · {extend} para ampliar la selección · Mayús-clic para seleccionar un rango · {selectAll} para seleccionar todo · Esc para borrar la selección",
     "priority": "Prioridad",
     "due": "Vencimiento",
     "remind": "Recordármelo más tarde (Z)",
@@ -442,7 +443,7 @@
       "writing": "registro de escritura",
       "review": "reglas de revisión"
     },
-    "writer": "Un programa de este Mac",
+    "writer": "Un programa de esta computadora",
     "message": {
       "project": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo de {slot} de este proyecto {time}. Conserva el cambio o vuelve a la última versión.",
       "global": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo global de {slot} {time}. Conserva el cambio o vuelve a la última versión.",

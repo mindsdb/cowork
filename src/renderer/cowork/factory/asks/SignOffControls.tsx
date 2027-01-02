@@ -31,13 +31,15 @@ import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import type { ConfirmedAsk } from '../keys/workItemActions';
 import { useCliVersions } from '../useCliVersions';
-import { AskRow, AskRowIcon, FoldedAnswer, RowButton, useFolds } from './AskRow';
+import { AskRow, AskRowIcon, FoldedAnswer, RowButton, useRowFit } from './AskRow';
 import { AskText } from './AskText';
 import { ScrollBox } from './ScrollBox';
 import { dropStopHereFailure, inStopHereScope, useStopHereFailures, type StopHereFailure, type StopHereFailureScope } from './stopHereFailures';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
+import { CLOSES_FOR_SIGN_IN_TAB, useCloseForSignInTab } from '../../terminal/signInTab';
 import type { SuggestedPick } from '../start/suggestedPick';
 import type { FactoryAsk, SignOffThen } from './types';
+import { popupPadding } from '../../components/ui/popupPadding';
 
 /* The agents whose sign-off offers Stop here: Plan, and the writer after it.
    Review's sign-off ends the flow's stages, so it has none to skip. */
@@ -157,6 +159,7 @@ export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, befor
   const { t } = useTranslation('factory');
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const finalFocus = useCloseForSignInTab(open, () => setOpen(false));
   const cli = useCliVersions(open);
   const flexibleUltracode = cli?.claude.kind === 'version' && !isOlderVersion(cli.claude.version, FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION);
   const name = agentName(t, agent);
@@ -168,8 +171,8 @@ export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, befor
       <span className="factory-ask__next-picks-text">{text}</span><ChevronDown size={12} aria-hidden />
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Positioner anchor={control} side="bottom" align="end" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
-        <Popover.Popup className="factory-ask__next-picks-popup" data-before={before ? '' : undefined}
+      <Popover.Positioner anchor={control} side="bottom" align="end" sideOffset={8} collisionPadding={popupPadding(12)} style={{ zIndex: 90 }}>
+        <Popover.Popup className="factory-ask__next-picks-popup" data-before={before ? '' : undefined} finalFocus={finalFocus} {...CLOSES_FOR_SIGN_IN_TAB}
           aria-label={t('handoff.nextPicksTitle', { agent: name })}>
           {pick && <StartPicks layout="panel" agent={name} pick={pick} onChange={onPick} supported={factoryLaunch.supportsHostedClaude()}
             engineSupported={factoryLaunch.supportsEngine?.() === true} disabled={disabled} flexibleUltracode={flexibleUltracode}
@@ -258,12 +261,12 @@ export function HandOffForward({ handOff, describedBy }: HandOffButtonProps) {
  * stage line draw the same two answers in AskButtons. They keep one line:
  * the pill's words shorten with an ellipsis down to its minimum, and neither
  * Send back nor the primary is cut (ask-cards.css). Where that leaves Send
- * back no room for all of its words, it goes in the ⋯ menu (useFolds). */
+ * back no room for all of its words, it goes in the ⋯ menu (useRowFit). */
 export function HandOffActions({ handOff, describedBy, className, overflow = [] }: HandOffButtonProps & { className?: string; overflow?: MoreMenuItems }) {
   const sendBack = handOff?.sendBack ?? null;
-  const [row, folds] = useFolds(sendBack !== null);
+  const { row, folds, keysOut } = useRowFit(sendBack !== null);
   if (!handOff) return null;
-  return <div ref={row} data-folded={folds || undefined} className={cn('factory-ask__buttons', className)}>
+  return <div ref={row} data-folded={folds || undefined} data-keys-out={keysOut ? '' : undefined} className={cn('factory-ask__buttons', className)}>
     {folds ? <FoldedAnswer><HandOffSendBack handOff={handOff} /></FoldedAnswer> : <HandOffSendBack handOff={handOff} />}
     <HandOffForward handOff={handOff} describedBy={describedBy} />
     <MoreMenu side="top" items={[folds && sendBack, overflow]} />
@@ -305,7 +308,7 @@ function SendBackPopover({ note, describedBy }: { note: SendBackNote; describedB
       <Popover.Portal>
         {/* A pane with no room for the left edges to meet moves the popover just far enough to fit. A short window
             opens it over the line or scrolls it, and never puts it beside the button, over the stages. */}
-        <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} collisionAvoidance={{ align: 'shift', fallbackAxisSide: 'none' }} style={{ zIndex: 90 }}>
+        <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={popupPadding(12)} collisionAvoidance={{ align: 'shift', fallbackAxisSide: 'none' }} style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-ask__send-back-popup" aria-label={words.note} initialFocus={field}
             onKeyDown={event => { if (event.key === 'Enter') event.stopPropagation(); }}>
             {report && <>

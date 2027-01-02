@@ -2,7 +2,7 @@ import { diagnostic } from '../shared/diagnostics';
 import { activeStoreRoot, getServerPort } from './server-process';
 import { authHeader } from './server-auth';
 import { appSecretGeneration, appSecretHeader, isAppSecretProtected } from './app-secret';
-import { deleteMcpAccessMode, getMcpAccessMode, isMcpAccessModeMigrated, markMcpAccessModeMigrated, setMcpAccessMode } from './keychain-service';
+import { deleteMcpAccessMode, getMcpAccessMode, isMcpAccessModeMigrated, isMcpAccessModeUnread, markMcpAccessModeMigrated, setMcpAccessMode, undoMcpAccessMode } from './keychain-service';
 import { hasRefreshLoop, refreshAccessTokenNow, startRefreshLoop } from './token-refresh';
 import { CUSTOM_MCP_ENGINE } from './custom-mcp-routes';
 import { syncCustomMcpConnections } from './custom-mcp-held';
@@ -28,14 +28,16 @@ function connectionUrl(engine: string, name: string, suffix = ''): string {
 
 /** The keychain's mode, else `fallback` (the vault file's value, passed only
  *  before the one-time migration) when valid, else 'read', written to the
- *  keychain when it had none. Null when that
- *  write failed: the server only strips the file's copy once it has a mode, so
+ *  keychain when it had none. A 'read' that stands in for a mode this run
+ *  can't read is not written, so the next run finds the user's own. Null when
+ *  the write failed: the server only strips the file's copy once it has a mode, so
  *  a mode the keychain does not hold must not be handed over. */
 async function keychainAccessMode(storeRoot: string, engine: string, name: string, fallback?: unknown): Promise<AccessMode | null> {
   try {
     const stored = await getMcpAccessMode(storeRoot, engine, name);
     if (isAccessMode(stored)) return stored;
     const mode: AccessMode = isAccessMode(fallback) ? fallback : 'read';
+    if (!isAccessMode(fallback) && await isMcpAccessModeUnread(storeRoot, engine, name)) return mode;
     await setMcpAccessMode(storeRoot, engine, name, mode);
     return mode;
   } catch (err) {
@@ -253,6 +255,7 @@ export async function setConnectionAccessMode(
   if (!storeRoot) return { ok: false, reason: 'The backend is not running.' };
   modeChanges.set(`${storeRoot}|${engine}:${name}`, modeChangeCount(storeRoot, engine, name) + 1);
   const previous = await getMcpAccessMode(storeRoot, engine, name);
+  const unread = !isAccessMode(previous) && await isMcpAccessModeUnread(storeRoot, engine, name);
   await setMcpAccessMode(storeRoot, engine, name, mode);
   let res: Response | null = null;
   try {
@@ -267,6 +270,7 @@ export async function setConnectionAccessMode(
   if (res?.ok) return { ok: true, access_mode: mode };
 
   if (isAccessMode(previous)) await setMcpAccessMode(storeRoot, engine, name, previous);
+  else if (unread) await undoMcpAccessMode(storeRoot, engine, name);
   else await deleteMcpAccessMode(storeRoot, engine, name);
   const detail = res ? (await res.json().catch(() => null) as { detail?: unknown } | null)?.detail : null;
   return {

@@ -51,7 +51,7 @@ const noop = () => {};
 function Fixture() {
   if (view === 'modal') return <SkillDetailModal item={item} onClose={noop} />;
   if (view === 'factory') {
-    return <FactorySkillDialog label={skill.label} onClose={noop} onBack={noop} onEditInSkillsLibrary={noop} />;
+    return <FactorySkillDialog open label={skill.label} onClose={noop} onBack={noop} onEditInSkillsLibrary={noop} />;
   }
   return <SkillDetail skill={skill} />;
 }

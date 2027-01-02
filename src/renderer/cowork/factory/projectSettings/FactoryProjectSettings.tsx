@@ -13,6 +13,7 @@ import { useTranslation } from '../../../lib/i18n';
 import {
   ClaudeTrustAfterSettings, useClaudeTrustTargetKeys, type ClaudeTrustAfterSettingsAsk,
 } from '../projects/ClaudeTrustAfterSettings';
+import { useHeldForSignInTab } from '../../terminal/signInTab';
 import { FactorySkillDialog } from '../skills/FactorySkillView';
 import type { SkillsLibraryRequestOptions } from '../skills/skillsLibraryRequest';
 
@@ -119,7 +120,7 @@ export function FactoryProjectSettingsProvider({
   ...sources
 }: FactoryProjectSettingsSources & {
   children: ReactNode;
-  /* True while Settings covers the window. */
+  /* True while Settings covers the window, or a sign-in tab needs the Terminal. */
   suspended?: boolean;
   /* The workspace on screen. Project settings shows only in the workspace
      that opened it, and the skill view only in Factory. Not given, as in a
@@ -191,6 +192,7 @@ export function FactoryProjectSettingsProvider({
   const skillProjectId = skill?.projectId ?? null;
   /* Whether Project settings or the skill view shows in this workspace. */
   const dialogShows = (projectId !== null && !settingsAway) || (skill !== null && !skillAway);
+  useHeldForSignInTab(dialogShows);
   return (
     <OpenProjectSettingsContext.Provider value={openers}>
       {children}
@@ -216,12 +218,13 @@ export function FactoryProjectSettingsProvider({
           it can show. */}
       {trustAsk && !dialogShows && !suspended && (workspace === undefined || workspace === 'factory')
         && <ClaudeTrustAfterSettings key={trustAsk.projectId} {...trustAsk} onDone={doneAsking} />}
-      {skill && !suspended && !skillAway && (
+      {skill && !skillAway && (
         /* The view reads a team skill through Code mode's skill library,
            whose cache is keyed by the account, as Project settings' is. */
         <SkillScopeContext.Provider value={sources.skillScopeKey}>
           <FactorySkillDialog
             key={skill.label}
+            open={!suspended}
             label={skill.label}
             projectId={skillProjectId}
             onClose={closeAll}
@@ -329,7 +332,7 @@ function FactoryProjectSettingsDialog({
   if (!project) {
     if (projects.loading) return null;
     return (
-      <Modal open={!suspended} onClose={onClose} size="sm" labelledBy={titleId}>
+      <Modal open={!suspended} onClose={onClose} size="sm" labelledBy={titleId} waitsForSignInTab>
         <ModalHeader id={titleId} title={t('projectSettings.title')} onClose={onClose} />
         <ModalBody>
           <Alert variant="danger">{projects.error || tFactory('projectSettings.notFound')}</Alert>

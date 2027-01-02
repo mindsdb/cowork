@@ -30,6 +30,7 @@ import { host } from '../../../platform/host';
 import { figureSourceText } from '../../lib/figureSources';
 import { isArtifactLocalPath, isSafeExternalHref, openMarkdownHref } from './markdownLinks';
 import i18n, { useTranslation } from '../../../lib/i18n';
+import { popupPadding } from '../ui/popupPadding';
 
 /** @typedef {import('../../lib/figureSources').LinkedFigure} LinkedFigure */
 /** @typedef {import('../../lib/figureSources').LinkedFigureSource} LinkedFigureSource */
@@ -255,7 +256,7 @@ export function FigureMark({ figure, onOpenStep = null, onViewFile = null, child
               side="bottom"
               align="start"
               sideOffset={6}
-              collisionPadding={12}
+              collisionPadding={popupPadding(12)}
               style={{ zIndex: 90 }}
             >
               {/* The popup is as wide as its content, from 240px up to 440px,

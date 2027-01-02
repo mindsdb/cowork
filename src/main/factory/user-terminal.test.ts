@@ -6,8 +6,8 @@ vi.mock('../../shared/diagnostics', () => diagnostics);
 import type { PtyHostForeground } from '../../shared/user-terminal';
 import type { PtyHostMessage, PtyStartRequest } from './launcher';
 import {
-  FALLBACK_SHELL, loginShell, parseEtcShells, userTerminalEnv, UserTerminals,
-  type FolderCheck, type ShellHost, type UserTerminalDeps, type UserTerminalEvent,
+  parseEtcShells, userTerminalEnv, UserTerminals,
+  type FolderCheck, type HarnessLogin, type ShellHost, type UserTerminalDeps, type UserTerminalEvent,
 } from './user-terminal';
 import { NO_SAVED_USER_TERMINALS, type SavedUserTerminals } from './user-terminal-store';
 
@@ -119,18 +119,13 @@ describe('userTerminalEnv', () => {
     });
   });
 
-  it('adds a UTF-8 LANG only when the user has none, and leaves TERM to node-pty', () => {
-    expect(userTerminalEnv({ HOME: '/Users/me', TERM: 'dumb' })).toEqual({ HOME: '/Users/me', COLORTERM: 'truecolor', LANG: 'en_US.UTF-8' });
+  it.each([['darwin', 'en_US.UTF-8'], ['linux', 'C.UTF-8']] as const)('on %s, adds LANG=%s only when the user has none, and leaves TERM to node-pty', (platform, lang) => {
+    expect(userTerminalEnv({ HOME: '/Users/me', TERM: 'dumb' }, platform)).toEqual({ HOME: '/Users/me', COLORTERM: 'truecolor', LANG: lang });
+    expect(userTerminalEnv({ HOME: '/Users/me', LANG: 'de_DE.UTF-8' }, platform).LANG).toBe('de_DE.UTF-8');
   });
 });
 
 describe('shell helpers', () => {
-  it('reads the login shell from $SHELL, falling back to zsh', () => {
-    expect(loginShell({ SHELL: '/bin/bash' })).toBe('/bin/bash');
-    expect(loginShell({})).toBe(FALLBACK_SHELL);
-    expect(loginShell({ SHELL: 'bash' })).toBe(FALLBACK_SHELL);
-  });
-
   it('lists the absolute shells /etc/shells names, once each, without comments', () => {
     expect(parseEtcShells('# List of acceptable shells\n\n/bin/bash\n/bin/zsh # default\nnot-a-path\n/bin/bash\n')).toEqual(['/bin/bash', '/bin/zsh']);
   });
@@ -173,7 +168,7 @@ describe('UserTerminals', () => {
     delete withoutLang.LANG;
     const unset = setup({ env: withoutLang });
     await unset.terminals.open('/tmp');
-    expect(unset.hosts[0].started?.env).toEqual({ ...expected, LANG: 'en_US.UTF-8' });
+    expect(unset.hosts[0].started?.env).toEqual({ ...expected, LANG: process.platform === 'linux' ? 'C.UTF-8' : 'en_US.UTF-8' });
   });
 
   it('refuses a start that names anything but an existing absolute folder', async () => {
@@ -752,5 +747,186 @@ describe('UserTerminals', () => {
     const { terminals } = setup({ saved: { tabs: [], defaultShell: '/opt/old/fish', screenReaderMode: false } });
     expect((await terminals.settings()).defaultShell).toBeNull();
     expect((await terminals.open('/tmp'))?.shell).toBe('/bin/bash');
+  });
+});
+
+describe("a vendor's own login", () => {
+  const LOGIN: HarnessLogin = {
+    harness: 'claudeOwn', file: '/Users/me/.local/bin/claude', args: ['auth', 'login'],
+    env: { HOME: '/Users/me', CLAUDE_CONFIG_DIR: '/Users/me/.claude-own', FIXTURE_PROVIDER_KEY: 'keep in main' }, timeoutMs: 600_000,
+  };
+  const CODEX: HarnessLogin = { ...LOGIN, harness: 'codexOwn', file: '/usr/bin/codex', args: ['login'] };
+
+  /* A login whose program runs, and has printed unless `printed` is false. */
+  async function signingIn(kit = setup(), { login = LOGIN, printed = true } = {}) {
+    const before = kit.hosts.length;
+    const answer = vi.fn();
+    const done = kit.terminals.signIn(login).then(answer);
+    await vi.waitFor(() => expect(kit.hosts[before]?.started).toBeTruthy());
+    const host = kit.hosts[before];
+    if (printed) host.send({ type: 'data', data: 'Opening browser to sign in…\r\n' });
+    const id = kit.events.flatMap((event) => (event.type === 'show' ? [event.id] : [])).at(-1)!;
+    const tab = async () => (await kit.terminals.list())?.tabs.find((each) => each.id === id);
+    return { ...kit, answer, done, host, id, tab };
+  }
+
+  it('runs exactly the file, arguments and environment main gives it, and tells the window only which tab to show', async () => {
+    const { host, id, events, answer, tab } = await signingIn();
+    expect(host.started).toEqual({ cliPath: LOGIN.file, args: LOGIN.args, env: LOGIN.env, cwd: '/Users/me', cols: 80, rows: 24 });
+    expect(events.filter((event) => event.type === 'show')).toEqual([{ type: 'show', id }]);
+    // The window has the tab by the time it is asked to show it.
+    const show = events.findIndex((event) => event.type === 'show');
+    expect(events.slice(0, show)).toContainEqual({ type: 'changed', list: expect.objectContaining({ tabs: [expect.objectContaining({ id, signIn: 'claudeOwn' })] }) });
+    expect(await tab()).toEqual({
+      id, run: 1, folder: '/Users/me', shell: LOGIN.file, name: null, restored: false, signIn: 'claudeOwn', state: { kind: 'running' },
+    });
+    expect(JSON.stringify(events)).not.toContain('keep in main');
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['exits 0', { type: 'exit', exitCode: 0 }, true],
+    ['exits 1', { type: 'exit', exitCode: 1 }, false],
+    ['ends on a signal, which reads as exit code 0', { type: 'exit', exitCode: 0, signal: 2 }, false],
+    ["can't start", { type: 'error', reason: 'spawn', where: 'start' }, false],
+  ] as const)('answers once when the login %s', async (_name, message, signedIn) => {
+    const { host, answer, done } = await signingIn();
+    host.send(message);
+    await done;
+    expect(answer.mock.calls).toEqual([[signedIn]]);
+  });
+
+  it('reads a login that exits 0 with no word as signed in, not as a failed start', async () => {
+    const { host, answer, done, tab } = await signingIn(setup(), { printed: false });
+    host.send({ type: 'exit', exitCode: 0 });
+    await done;
+    expect(answer).toHaveBeenCalledWith(true);
+    expect((await tab())?.state).toEqual({ kind: 'exited', exitCode: 0 });
+  });
+
+  it.each<[string, (kit: Awaited<ReturnType<typeof signingIn>>) => unknown]>([
+    ['the user closes the tab', ({ terminals, id }) => terminals.close(id)],
+    ['the app quits', ({ terminals }) => terminals.quit()],
+    ['the window closes', ({ terminals }) => terminals.stopAll()],
+    ['the window loads a new document', ({ terminals }) => terminals.endSignIns()],
+    ['the account changes', ({ terminals, switchAccount }) => { switchAccount('/accounts/a2'); terminals.endIfAccountChanged(); }],
+  ])('answers false and stops the program when %s', async (_name, endIt) => {
+    const kit = await signingIn();
+    await endIt(kit);
+    await kit.done;
+    expect(kit.answer.mock.calls).toEqual([[false]]);
+    expect(kit.host.stopped).toBe(true);
+  });
+
+  it('answers false when the pty host is gone, or never starts', async () => {
+    const gone = await signingIn();
+    gone.host.gone();
+    await gone.done;
+    expect(gone.answer).toHaveBeenCalledWith(false);
+
+    const unforked = setup();
+    unforked.failures.fork = true;
+    await expect(unforked.terminals.signIn(LOGIN)).resolves.toBe(false);
+    const missing = setup({ startCode: () => 127 });
+    await expect(missing.terminals.signIn(LOGIN)).resolves.toBe(false);
+    const quit = setup();
+    quit.terminals.quit();
+    await expect(quit.terminals.signIn(LOGIN)).resolves.toBe(false);
+    expect([unforked, missing, quit].flatMap((kit) => kit.hosts)).toEqual([]);
+  });
+
+  it('ends a login at its time limit and leaves its last words in the tab', async () => {
+    vi.useFakeTimers();
+    try {
+      const { terminals, answer, done, host, id, tab } = await signingIn();
+      /* vi.waitFor moves the fake clock a little too. */
+      await vi.advanceTimersByTimeAsync(LOGIN.timeoutMs - 5_000);
+      expect(answer).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await done;
+      expect(answer.mock.calls).toEqual([[false]]);
+      expect(host.stopped).toBe(true);
+      expect((await tab())?.state).toEqual({ kind: 'exited', exitCode: null });
+      expect(terminals.page(id, 1, 0)?.items).toMatchObject([{ data: 'Opening browser to sign in…\r\n' }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each<[string, (kit: ReturnType<typeof setup>) => unknown]>([
+    ['the window loads a new document', ({ terminals }) => terminals.endSignIns()],
+    ['the time limit passes', () => vi.advanceTimersByTimeAsync(LOGIN.timeoutMs)],
+  ])('starts no login when %s while the home folder is checked, and a second Sign in starts one', async (_name, endIt) => {
+    vi.useFakeTimers();
+    try {
+      const kit = setup();
+      const held = heldFolderCheck(kit.deps);
+      const first = kit.terminals.signIn(LOGIN);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(held.waiting).toHaveLength(1);
+      await endIt(kit);
+      await expect(first).resolves.toBe(false);
+      held.answerAll();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(kit.hosts).toEqual([]);
+
+      const second = kit.terminals.signIn(LOGIN);
+      await vi.advanceTimersByTimeAsync(0);
+      held.answerAll();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(kit.hosts).toHaveLength(1);
+      kit.hosts[0].send({ type: 'exit', exitCode: 0 });
+      await expect(second).resolves.toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the ended tab, never restarts it, never makes it a shell and never saves it', async () => {
+    const { terminals, hosts, writes, host, id, done, tab } = await signingIn();
+    host.send({ type: 'exit', exitCode: 1 });
+    await done;
+    expect(await terminals.restart(id)).toBeNull();
+    expect((await tab())?.state).toEqual({ kind: 'exited', exitCode: 1 });
+    expect(hosts).toHaveLength(1);
+    const shell = await terminals.open('/tmp');
+    await terminals.rename(id, 'mine');
+    expect(writes.at(-1)?.saved.tabs.map((saved) => saved.id)).toEqual([shell?.id]);
+    expect(JSON.stringify(writes)).not.toContain('keep in main');
+  });
+
+  it("brings a running login's own tab forward again, and starts nothing", async () => {
+    const claude = await signingIn();
+    const codex = await signingIn(claude, { login: CODEX });
+    const shows = () => claude.events.flatMap((event) => (event.type === 'show' ? [event.id] : []));
+    expect(shows()).toEqual([claude.id, codex.id]);
+    claude.terminals.showSignIn('claudeOwn');
+    expect(shows()).toEqual([claude.id, codex.id, claude.id]);
+    expect(claude.hosts).toHaveLength(2);
+    claude.host.send({ type: 'exit', exitCode: 1 });
+    claude.terminals.showSignIn('claudeOwn');
+    expect(shows()).toHaveLength(3);
+  });
+
+  it('asks before a close as for any running program, even when a shell script starts the login', async () => {
+    const { terminals, host, id, done } = await signingIn();
+    for (const name of ['claude', 'sh']) {
+      host.answer = { kind: 'leader', name, command: 'claude auth login' };
+      expect(await terminals.foreground(id)).toEqual({ kind: 'program', name: 'claude auth login' });
+    }
+    expect(await terminals.jobCount()).toBe(1);
+    host.send({ type: 'exit', exitCode: 0 });
+    await done;
+    expect(await terminals.foreground(id)).toEqual({ kind: 'idle' });
+  });
+
+  it('logs nothing the login prints', async () => {
+    diagnostics.diagnostic.mockClear();
+    const { host, done } = await signingIn();
+    host.send({ type: 'data', data: 'code: planted-secret' });
+    host.send({ type: 'error', reason: 'planted-secret', where: 'uncaughtException' });
+    host.gone();
+    await done;
+    expect(JSON.stringify(diagnostics.diagnostic.mock.calls)).not.toContain('planted-secret');
   });
 });

@@ -18,6 +18,7 @@ import { asksAdminForFunds, mayTakeBillingAction, offersBilling } from '../../li
 import { displayModelLabel } from '../../lib/settingsTransform';
 import { PLATFORM_UI } from '../../../lib/deployment';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
+import { popupPadding } from '../ui/popupPadding';
 
 const RING_R = 7;
 const RING_C = 2 * Math.PI * RING_R;
@@ -366,7 +367,7 @@ function GaugePopover({ gauge, from, onManage, side, align, renderTrigger }) {
         <Popover.Trigger render={renderTrigger({ label, open: open && opens })} />
       </Tooltip>
       <Popover.Portal>
-        <Popover.Positioner side={side} align={align} sideOffset={10} style={{ zIndex: 90 }}>
+        <Popover.Positioner side={side} align={align} sideOffset={10} collisionPadding={popupPadding()} style={{ zIndex: 90 }}>
           <Popover.Popup
             className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body"
             style={{ width: 'min(300px, 92vw)' }}

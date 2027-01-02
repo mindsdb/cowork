@@ -96,7 +96,7 @@
   "comments": {
     "toolbar": {
       "ariaLabel": "评论工具栏",
-      "comment": "评论 — 点击某个元素（⌥ 选择其容器）",
+      "comment": "评论 — 点击某个元素（{key} 选择其容器）",
       "navigate": "浏览",
       "navigateHint": "保留评论标记，像平常一样使用页面",
       "commentLabel": "评论"
@@ -209,7 +209,7 @@
     "history": "历史记录",
     "option": "修订版本 {number} · {summary}{current, select, yes {（当前）} other {}}",
     "discard": "放弃",
-    "saveTooltip": "保存修订版本（⌘S）",
+    "saveTooltip": "保存修订版本（{shortcut}）",
     "save": "保存",
     "notPublished": "未发布",
     "publishChanges": "发布更改",

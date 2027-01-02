@@ -1,11 +1,15 @@
 import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
+import { host } from '../../../platform/host';
 import { ActionBar, shortcutHint } from './ActionBar';
 
 
 describe('ActionBar', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
   it('orders the secondary before the filled primary, with the overflow trigger trailing', () => {
     render(
       <ActionBar
@@ -104,8 +108,42 @@ describe('ActionBar', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('writes key hints the way the app does', () => {
-    expect(shortcutHint('Meta+Enter')).toBe('⌘↵');
+  it.each([[true, '⌘↵', '⇧J', '⌥↑'], [false, 'Ctrl+↵', 'Shift+J', 'Alt+↑']])('writes key hints the way the app does, with a Mac: %s', (mac, command, shift, alt) => {
+    vi.spyOn(host, 'isMac').mockReturnValue(mac);
+    expect(shortcutHint('Meta+Enter')).toBe(command);
+    expect(shortcutHint('Shift+J')).toBe(shift);
+    expect(shortcutHint('Alt+↑')).toBe(alt);
     expect(shortcutHint('Escape')).toBe('Esc');
+  });
+
+  /* happy-dom lays nothing out, so the cut words come from here. */
+  it.each(CHORD_PLATFORMS)('leaves out a label’s key hint only off a Mac, and only while a button cuts its words, on $name', (platform) => {
+    runOn(platform);
+    let cut = false;
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return cut && this.textContent === 'Keep planning' ? 1 : 0;
+    });
+    const bar = () => (
+      <ActionBar data-testid="bar" secondary={{ label: 'Keep planning' }}
+        primary={{ label: <><span>Approve plan</span><kbd aria-hidden="true">{platform.hint}</kbd></>, shortcut: platform.aria }} />
+    );
+    const view = render(bar());
+    expect(screen.getByTestId('bar')).not.toHaveAttribute('data-keys-out');
+    cut = true;
+    view.rerender(bar());
+    expect(screen.getByTestId('bar').hasAttribute('data-keys-out')).toBe(platform.name === 'Linux');
+    /* The chord still works, and the button still names it. */
+    expect(screen.getByRole('button', { name: 'Approve plan' })).toHaveAttribute('aria-keyshortcuts', platform.aria);
+    expect(screen.getByText(platform.hint)).toBeInTheDocument();
+    cut = false;
+    view.rerender(bar());
+    expect(screen.getByTestId('bar')).not.toHaveAttribute('data-keys-out');
+  });
+
+  it('leaves the hints of a row in `leading` to that row', () => {
+    runOn(CHORD_PLATFORMS[1]);
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(1);
+    render(<ActionBar data-testid="bar" leading={<button type="button" className="btn"><span className="truncate">Start build</span><kbd>Ctrl+↵</kbd></button>} />);
+    expect(screen.getByTestId('bar')).not.toHaveAttribute('data-keys-out');
   });
 });

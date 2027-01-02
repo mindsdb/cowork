@@ -477,6 +477,9 @@ const REWIND_LIST = /^ {2}Rewind$/u;
 /* Ctrl+R's history search, which Claude Code 2.1.337 shows in the footer,
    and its words when no prompt matches what the user typed. */
 const HISTORY_SEARCH = /search prompts:|no matching prompt:/iu;
+/* The bullet of a reply, a tool call and the lead agent: ⏺ on macOS and ●
+   elsewhere. The patterns below spell both. */
+const BULLETS = ['⏺', '●'] as const;
 /* A teammate list under the footer: the footer offers "↓ to manage" (a
    draft hides the offer), the list's first row is the lead's ("⏺ main"),
    and each row is the lead or a teammate under its status glyph. Focused,
@@ -484,14 +487,25 @@ const HISTORY_SEARCH = /search prompts:|no matching prompt:/iu;
    row. */
 const TEAMMATE_LIST = {
   offer: /↓ to manage/u,
-  lead: /^ {2}⏺ main(?:\s|$)/u,
-  row: /^ {2}[⏺◯] \S/u,
+  lead: /^ {2}[⏺●] main(?:\s|$)/u,
+  row: /^ {2}[⏺●◯] \S/u,
   focused: [/^❯/u, /to select/iu, /enter to view/iu],
 } as const;
 /* Claude Code's running-turn status row over the box: a spinner glyph, a
    blank, then words that end in an ellipsis, with the time and tokens after
    it in parentheses. */
-const RUNNING_ROW = /^[^\s\p{L}\p{N}❯⏺!>] \p{L}[^…]*…(?: \(.*\))?$/u;
+const RUNNING_ROW = /^[^\s\p{L}\p{N}❯⏺●!>] \p{L}[^…]*…(?: \(.*\))?$/u;
+/* That row with Claude Code's Reduce motion setting on: its glyph holds still
+   as ●, on macOS too. Off macOS a reply starts with ● as well, and can end in
+   an ellipsis, so only the last such entry over the box is the status row
+   (runningRowAt), and a tool's line that offers ctrl+o is none. */
+const STILL_RUNNING_ROW = /^● \p{L}[^…]*…(?: \((?!ctrl\+o ).*\))?$/u;
+/* That row with no time after it, which over an idle footer may be a one-row
+   reply (readScreenTurn). */
+const BARE_STILL_ROW = /^● [^(]*$/u;
+/* That row with its parenthesis still open: caught half drawn, or wrapped in
+   a narrow terminal. */
+const HALF_DRAWN_STILL_ROW = /^● \p{L}[^…]*… \((?!ctrl\+o )[^)]*$/u;
 /* Footer words that show a turn runs. */
 const RUNNING_FOOTER = /esc to interrupt|Waiting for permission…/iu;
 /* The running-turn status row's words while Claude Code runs a prompt's
@@ -504,6 +518,8 @@ const PROMPT_HOOKS_ROW = /\(running UserPromptSubmit hooks…/u;
    end with " · 1 shell still running". A running turn's row has an ellipsis
    and no "for". */
 const FINISHED_ROW = /^✻ \p{L}[\p{L}'’-]* for \d+[hms](?: \d+[hms])*(?: · .+)?$/u;
+/* The row a stop leaves. */
+const INTERRUPTED_ROW = /Interrupted · /u;
 /* The footer's hint that shows at an idle turn under an empty input. A vim
    launch shows it only in normal mode, with `esc to interrupt` in its place
    while a reply streams (recordings sv-finished-normal and
@@ -527,7 +543,7 @@ const RUNNING_ROW_REACH = 12;
 const WAITING_TOOL_ROW = /^\s+⎿\s+Waiting…/u;
 const PRE_TOOL_HOOKS_ROW = /\(running PreToolUse hooks?\b/u;
 /* The glyph at the start of a tool call's line, which blinks. */
-const TOOL_GLYPH = /^\s*⏺/u;
+const TOOL_GLYPH = /^\s*[⏺●]/u;
 /* Claude Code 2.1.337's agents view: its box's placeholder, the notice and
    the header line over its list, and its footer's hints, as for a session
    row (enter to return) or for words in its box (enter to create). */
@@ -1631,6 +1647,21 @@ function verdictOf(area: InputArea, cols: number, editorMode: EditorMode): Scree
   return { kind: 'text', glyphShown: area.glyph !== null };
 }
 
+/* Whether the entry whose first row is `y` goes on as a reply does, on rows
+   indented two blanks. A status row wraps onto rows indented one blank or
+   none, and the rows Claude Code draws under it start with ⎿. */
+function goesOnAsReply(rows: readonly string[], y: number): boolean {
+  const next = rows.slice(y + 1).find((row) => row !== '') ?? '';
+  return INDENT.test(next) && !next.trimStart().startsWith('⎿');
+}
+
+/* Whether row `y` is Claude Code's running-turn status row. */
+function runningRowAt(rows: readonly string[], y: number): boolean {
+  if (RUNNING_ROW.test(rows[y])) return true;
+  return STILL_RUNNING_ROW.test(rows[y]) && !goesOnAsReply(rows, y) && !rows.slice(y + 1).some((row) => RUNNING_ROW.test(row)
+    || FINISHED_ROW.test(row) || INTERRUPTED_ROW.test(row) || row.startsWith(PROMPT_GLYPH) || BULLETS.some((bullet) => row.startsWith(bullet)));
+}
+
 /* Claude Code's running-turn status row among the rows over the box, from
    the box up to the transcript's latest entry, or null when none shows. */
 function runningRowOf(above: readonly string[]): string | null {
@@ -1638,14 +1669,10 @@ function runningRowOf(above: readonly string[]): string | null {
     const row = above[y];
     if (row === '') continue;
     seen += 1;
-    if (RUNNING_ROW.test(row)) return row;
-    if (row.startsWith(PROMPT_GLYPH) || row.startsWith('⏺')) return null;
+    if (runningRowAt(above, y)) return row;
+    if (row.startsWith(PROMPT_GLYPH) || BULLETS.some((bullet) => row.startsWith(bullet))) return null;
   }
   return null;
-}
-
-function runningRowOver(above: readonly string[]): boolean {
-  return runningRowOf(above) !== null;
 }
 
 /* Whether the status row over the box says Claude Code runs a prompt's
@@ -1679,12 +1706,14 @@ function lastRowOver(above: readonly string[]): string | null {
 export function readScreenTurn(screen: ScreenSnapshot | null, editorMode: EditorMode): TrayScreenTurn | null {
   const area = screen ? readInputArea(screen) : null;
   if (!area || !screen) return null;
-  if (area.below.some((row) => RUNNING_FOOTER.test(row)) || runningRowOver(area.above)) return 'working';
+  const idleHint = area.below.some((row) => IDLE_FOOTER.test(row));
+  const running = runningRowOf(area.above);
+  if (area.below.some((row) => RUNNING_FOOTER.test(row))) return 'working';
+  if (running !== null) return idleHint && BARE_STILL_ROW.test(running) ? null : 'working';
   /* A box taller than the screen hides the rows over it. */
   if (area.glyph === null) return null;
   if (FINISHED_ROW.test(lastRowOver(area.above) ?? '')) return 'idle';
-  const idleFooter = editorMode === 'normal' && area.below.some((row) => IDLE_FOOTER.test(row));
-  return idleFooter && verdictOf(area, screen.cols, editorMode).kind === 'clear' ? 'idle' : null;
+  return idleHint && editorMode === 'normal' && verdictOf(area, screen.cols, editorMode).kind === 'clear' ? 'idle' : null;
 }
 
 /* What a key's screen showed of a send's message (readTakeBackScreen).
@@ -1740,7 +1769,7 @@ const QUEUED_HINT = /\bPress up to edit queued messages\b/u;
 const TIP_ROW = /^\s+⎿\s+Tip:/u;
 /* Rows that show the turn showed something: a ⏺ entry, a ⎿ row under one,
    and the "Interrupted" row a stop leaves. */
-const OUTPUT_ROW = /^(?:⏺|\s+⎿\s)|Interrupted · /u;
+const OUTPUT_ROW = /^(?:[⏺●]|\s+⎿\s)|Interrupted · /u;
 /* The fewest letters and digits a typed line of the message needs to mark an
    input box that holds the message. */
 const MARK_MIN_CHARS = 16;
@@ -2056,9 +2085,10 @@ function messageEntries(above: readonly string[], message: ScreenMessage): Promp
 /* What the rows after a prompt's entry show of its turn. */
 function shownAfter(rows: readonly string[]): 'nothing' | 'output' | null {
   let known = true;
-  for (const row of rows) {
-    if (row === '' || RUNNING_ROW.test(row) || TIP_ROW.test(row) || (INDENT.test(row) && !OUTPUT_ROW.test(row))) continue;
-    if (OUTPUT_ROW.test(row) || FINISHED_ROW.test(row)) return 'output';
+  for (const [y, row] of rows.entries()) {
+    if (row === '' || runningRowAt(rows, y) || TIP_ROW.test(row) || (INDENT.test(row) && !OUTPUT_ROW.test(row))) continue;
+    const halfDrawn = HALF_DRAWN_STILL_ROW.test(row) && !goesOnAsReply(rows, y);
+    if (!halfDrawn && (OUTPUT_ROW.test(row) || FINISHED_ROW.test(row))) return 'output';
     known = false;
   }
   return known ? 'nothing' : null;

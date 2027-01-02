@@ -65,6 +65,7 @@ import type { FactoryNotificationTarget } from '../../../../shared/factory-notif
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
+import { useKeysGiveWay } from '../../components/ui/useKeysGiveWay';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { agentExit } from '../agent/agentExit';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
@@ -95,9 +96,11 @@ import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './in
 import { StartMenu, StartRepositories, startState, StartWords, useStageStart } from './StageStart';
 import { doneRun, stageRowView, type StageRowView, type StageStep, type StepMark } from './stageRowView';
 import { workDot, workWordKey } from './stageState';
-import { shortcutHint } from '../../components/ui/ActionBar';
+import { shortcut, shortcutAria } from '../../lib/shortcutLabel';
+import { CLOSES_FOR_SIGN_IN_TAB, useCloseForSignInTab } from '../../terminal/signInTab';
 import { useNow } from './useNow';
 import './work-item-stage-row.css';
+import { popupPadding } from '../../components/ui/popupPadding';
 
 export interface WorkItemStageRowProps {
   /* The work item. */
@@ -300,7 +303,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
      row key). */
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!view || !KEYED_MODES.has(view.mode) || !isRowStartKey(event)) return;
-    const action = row.current?.querySelector<HTMLButtonElement>(`.factory-stage-row__actions button[aria-keyshortcuts="${STAGE_KEY}"]:not(:disabled)`);
+    const action = row.current?.querySelector<HTMLButtonElement>(`.factory-stage-row__actions button[aria-keyshortcuts="${shortcutAria('Enter')}"]:not(:disabled)`);
     if (!action) return;
     event.preventDefault();
     action.click();
@@ -390,6 +393,7 @@ function StagePopover({ open, onOpenChange, trigger, label, className, align = '
   sideOffset?: number;
   children: ReactNode;
 }) {
+  const finalFocus = useCloseForSignInTab(open, () => onOpenChange(false));
   return <>
     {open && <OutsidePressLayer onPress={() => onOpenChange(false)} zIndex={78} />}
     {/* The layer above takes every outside press. Base UI's own would also
@@ -402,8 +406,9 @@ function StagePopover({ open, onOpenChange, trigger, label, className, align = '
       <Popover.Trigger render={trigger} />
       {/* Kept mounted, so an answer typed into a card survives a close. */}
       <Popover.Portal keepMounted>
-        <Popover.Positioner side="bottom" align={align} sideOffset={sideOffset} style={{ zIndex: 79 }}>
-          <Popover.Popup className={'factory-popup factory-stage-row__popup ' + className} aria-label={label}>{children}</Popover.Popup>
+        <Popover.Positioner side="bottom" align={align} sideOffset={sideOffset} collisionPadding={popupPadding()} style={{ zIndex: 79 }}>
+          <Popover.Popup className={'factory-popup factory-stage-row__popup ' + className} aria-label={label}
+            finalFocus={finalFocus} {...CLOSES_FOR_SIGN_IN_TAB}>{children}</Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
@@ -449,9 +454,7 @@ function StopAction({ agent, name, live }: { agent: InboxAgent; name: string; li
   </>;
 }
 
-/* The key a stopped or ended stage's action takes (onKeyDown), as a row's
-   primary does (RowButton). */
-const STAGE_KEY = 'Meta+Enter';
+/* The stages whose one action takes the platform's chord on Enter (onKeyDown). */
 const KEYED_MODES: ReadonlySet<StageRowView['mode']> = new Set(['stopped', 'resting', 'ended']);
 
 /* Resume, as the agent's page offers it. A row the note Resume covers
@@ -478,18 +481,21 @@ function ResumeAction({ agent, name, live, onResumeChange }: {
     onResumeChange(agent.session_id);
     return () => onResumeChange(null);
   }, [canResume, onResumeChange, agent.session_id]);
-  const hint = <kbd aria-hidden="true" className="factory-stage-row__kbd">{shortcutHint(STAGE_KEY)}</kbd>;
+  /* Off a Mac the hint gives way before it cuts the stage's words. */
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const keysOut = useKeysGiveWay(row);
+  const hint = <kbd aria-hidden="true" className="factory-stage-row__kbd">{shortcut('↵')}</kbd>;
   const label = <>{t('agent.resume')}{hint}</>;
-  if (note) {
-    if (!live) return <Button size="sm" variant="primary" disabled>{label}</Button>;
-    return <NoteResumeButton agent={agent} name={name} variant="primary" hint={hint} keyShortcuts={STAGE_KEY} />;
-  }
-  if (!resumable) return null;
-  return <>
-    {resume.failed && <span className="factory-stage-row__failed" role="alert">{resumeFailedLine(resume, t)}</span>}
-    <Button size="sm" variant="primary" aria-keyshortcuts={STAGE_KEY} disabled={!live || resume.pending}
-      onClick={() => void resume.relaunch()}>{label}</Button>
-  </>;
+  if (!note && !resumable) return null;
+  const button = note && live
+    ? <NoteResumeButton agent={agent} name={name} variant="primary" hint={hint} keyShortcuts={shortcutAria('Enter')} />
+    : note ? <Button size="sm" variant="primary" disabled>{label}</Button>
+      : <Button size="sm" variant="primary" aria-keyshortcuts={shortcutAria('Enter')} disabled={!live || resume.pending}
+        onClick={() => void resume.relaunch()}>{label}</Button>;
+  return <span ref={setRow} className="contents" data-keys-out={keysOut ? '' : undefined}>
+    {!note && resume.failed && <span className="factory-stage-row__failed" role="alert">{resumeFailedLine(resume, t)}</span>}
+    {button}
+  </span>;
 }
 
 /* A steps line: each step's chip with an arrow between, and two or more

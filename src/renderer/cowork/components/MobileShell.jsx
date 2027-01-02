@@ -15,6 +15,8 @@ import { organizationLabel } from '../../../shared/minds-orgs';
 import { useMindsOrgs } from '../hooks/useMindsOrgs';
 import { rememberLastOrg } from '../lib/orgLanding';
 import { isTextEntry } from '../lib/isTextEntry';
+import { reportTitleRow } from '../lib/titleRow';
+import { host } from '../../platform/host';
 
 function MobileOrganizationPicker({ user }) {
   const { t } = useTranslation('shell');
@@ -192,6 +194,8 @@ export default function MobileShell({
   // The round button tucks away while the person types (ENG-5288): the
   // keyboard shrinks the screen and the button, pinned bottom-right, lands on
   // the composer's Send. A call is still one tap away in the top bar.
+  // The top bar is the window's title row while this shell is on screen.
+  useEffect(reportTitleRow, []);
   useEffect(() => {
     const sync = () => setTyping(isTextEntry(document.activeElement));
     document.addEventListener('focusin', sync);
@@ -298,7 +302,8 @@ export default function MobileShell({
 
   return (
     <div className="mshell">
-      <header className="mshell__top">
+      {/* A desktop window zoomed in this far has no other bar to drag it by. */}
+      <header className={`mshell__top${host.hasWindowButtonOverlay() && !drawerOpen ? ' drag-region' : ''}`}>
         <button
           type="button"
           className={`mshell__hamburger ${drawerOpen ? 'is-open' : ''}`}

@@ -28,7 +28,7 @@ import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/disp
 import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
-import { dialogOwnsFactoryKeys, factoryTerminalOwnsControl } from './factory/keys/factoryKeys';
+import { dialogOwnsFactoryKeys, factoryChordKey, factoryTerminalOwnsControl, factoryTerminalTakesShift } from './factory/keys/factoryKeys';
 import { FactoryViewContent } from './factory/workspace/FactoryViewContent';
 import { useFactoryWindow } from './factory/workspace/useFactoryWindow';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
@@ -307,9 +307,11 @@ import { operatorCallRow, sendDevText } from './lib/voice/devText';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { UserTerminalDock } from './terminal/UserTerminalPanel';
+import { useWaitForSignInTab } from './terminal/signInTab';
 import { projectOnScreen } from './terminal/projectOnScreen';
 import { TEXT_SLOT, withTextSlot } from './lib/textSlot';
 import { terminalAvailable, useTerminalPanel } from './terminal/panelState';
+import { useTerminalKeys } from './terminal/useTerminalKeys';
 
 const CodeView = lazy(() => import('./code/CodeView'));
 
@@ -1392,6 +1394,9 @@ function AppCore() {
   const [ownWorkRequest, setOwnWorkRequest] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Project settings stays out of sight under Settings, and while a sign-in tab needs the Terminal.
+  const signInTabWaits = useWaitForSignInTab(settingsOpen);
+  const projectSettingsCovered = settingsOpen || signInTabWaits;
   // null = no section selected: the mobile master-detail shows its section
   // list; desktop (no list) falls back to 'agent' where it's read.
   const [settingsSection, setSettingsSection] = useState(null);
@@ -2828,16 +2833,18 @@ function AppCore() {
   const toggleSidebarRef = useRef(() => {});
   const sidebarPopoutRef = useRef(sidebarPopout);
   sidebarPopoutRef.current = sidebarPopout;
+  useTerminalKeys();
   // Global keyboard shortcuts. Cmd/Ctrl+B toggles the sidebar; Cmd/Ctrl+K
-  // opens search; Cmd/Ctrl+N starts a new task.
+  // opens search; Cmd/Ctrl+N starts a new task. In a terminal off a Mac they
+  // take Shift, since plain Ctrl belongs to the process.
   useEffect(() => {
     const onKey = (e) => {
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod || e.altKey || e.shiftKey) return;
+      if (!mod || e.altKey || e.shiftKey !== factoryTerminalTakesShift(e)) return;
       // A shortcut the focused control already took is not the app's: in a
       // doc, Cmd+B bolds and Cmd+K adds a link.
       if (e.defaultPrevented) return;
-      const key = e.key.toLowerCase();
+      const key = factoryChordKey(e);
       // The Factory panel owns B and N in capture. Its terminal and dialogs
       // may deliberately leave a chord to the focused control.
       if (routeRef.current === 'factory' && (key === 'b' || key === 'n'
@@ -4885,8 +4892,8 @@ function AppCore() {
   const projectMergeContext = useMemo(() => ({
     enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey, factoryAvailable,
     onOpenProjectKinds: factoryAvailable ? openProjectKinds : undefined,
-    projectSettingsSuspended: settingsOpen || effectiveWorkspaceMode !== 'cowork',
-  }), [unifiedProjects, connectors, codeSkillScopeKey, factoryAvailable, openProjectKinds, settingsOpen, effectiveWorkspaceMode]);
+    projectSettingsSuspended: projectSettingsCovered || effectiveWorkspaceMode !== 'cowork',
+  }), [unifiedProjects, connectors, codeSkillScopeKey, factoryAvailable, openProjectKinds, projectSettingsCovered, effectiveWorkspaceMode]);
   const changeSettingsSection = (section) => {
     setKindsEntry(null);
     setSettingsSection(section);
@@ -8886,8 +8893,8 @@ function AppCore() {
 
   // Where the sidebar's head row starts. macOS Electron draws the traffic
   // lights inside the window (hiddenInset), so it starts past them;
-  // Windows/Linux keep the native frame above the window and web has no
-  // controls.
+  // Windows keeps the native frame above the window, Linux's own buttons get
+  // their room from CSS (--window-controls-start), and web has no controls.
   const titlebarLightsInset = !host.isWeb && host.isMac() ? 86 : 18;
   // The brand row heading the sidebar.
   const sidebarBrand = {
@@ -9420,7 +9427,7 @@ function AppCore() {
         >
         {route === 'home' && isMobile && galleryColumn && (
           <div className="fixed inset-0 z-40 flex flex-col justify-end bg-[rgba(4,8,16,0.6)]">
-            <div className="h-[92%] rounded-t-2xl overflow-hidden border-t border-line">{galleryColumn}</div>
+            <div className="h-[92%] max-h-[calc(100%-var(--window-controls-height))] rounded-t-2xl overflow-hidden border-t border-line">{galleryColumn}</div>
           </div>
         )}
         {route === 'home' && besideOffTask(besideGallery(
@@ -9920,7 +9927,7 @@ function AppCore() {
             <CodeView
               onDraftModelChange={setCodeDraftModel}
               active={effectiveWorkspaceMode === 'code'}
-              settingsOpen={settingsOpen}
+              settingsOpen={projectSettingsCovered}
               account={codeAccountUser}
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
@@ -9998,6 +10005,7 @@ function AppCore() {
             onClose={() => setSettingsOpen(false)}
             fullBleed
             labelledBy="settings-mobile-title"
+            closesForSignInTab
           >
             <SettingsView
               mobile
@@ -10039,7 +10047,7 @@ function AppCore() {
             />
           </Modal>
         ) : (
-          <Modal open={settingsOpen} onClose={() => setSettingsOpen(false)} size="lg" height="min(820px, 88vh)" labelledBy="settings-modal-title">
+          <Modal open={settingsOpen} onClose={() => setSettingsOpen(false)} size="lg" height="min(820px, 88vh)" labelledBy="settings-modal-title" closesForSignInTab>
             <ModalHeader
               id="settings-modal-title"
               title={tSettings('nav.title')}
@@ -10420,7 +10428,7 @@ function AppCore() {
               <UnifiedProjectsContext.Provider value={projectMergeContext}>
                 <CoworkProvider value={coworkValue}>
                   <FactoryProjectSettingsProvider
-                    suspended={settingsOpen}
+                    suspended={projectSettingsCovered}
                     workspace={effectiveWorkspaceMode}
                     connections={connectors}
                     defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}

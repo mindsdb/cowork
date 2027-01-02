@@ -21,6 +21,7 @@ import { COPY_WARNING_CHOICE } from './publish/OwnerOnlyCopyWarning';
 import { DeckExportMenu } from './export/DeckExportMenu';
 import { useTranslation } from '../../../lib/i18n';
 import EditableHeaderTitle from '../EditableHeaderTitle';
+import { headerCorner } from '../layout/headerCorner';
 
 export function ArtifactViewerHeader({
   title,
@@ -175,11 +176,11 @@ export function ArtifactViewerHeader({
     // in the true centre, the title and the actions on either side.
     <div
       className="artifact-viewer-topbar is-centered bg-surface"
-      // Full screen on a Mac, the window's buttons are drawn over this
-      // corner (artifactWorkspace.css), as over a full screen doc's header.
+      // Full screen on a Mac or on Linux, the window's buttons are drawn over
+      // this row (artifactWorkspace.css), as over a full screen doc's header.
       data-corner={corner !== undefined
         ? (corner || undefined)
-        : (layout?.maximized && host.isElectron && host.isMac() ? 'window' : undefined)}
+        : headerCorner({ fillsWindow: !!layout?.maximized })}
       style={{ flex: '0 0 auto', borderBottom: '1px solid var(--line)' }}>
       {/* Left — artifact title. */}
       <div className="artifact-viewer-title-zone min-w-0 flex items-center justify-start">

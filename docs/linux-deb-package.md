@@ -32,7 +32,8 @@ output from clobbering the host's.
 ## Package behavior
 
 - Installs to `/opt/MindsHub Cowork/`, with `mindshub-cowork` on `PATH` via
-  `update-alternatives`, plus a desktop entry and hicolor icon.
+  `update-alternatives`, plus a desktop entry and hicolor icons
+  from 16 to 512 px, which electron-builder writes from `assets/icon.icns`.
 - Declares `git` and `curl` as dependencies: `curl` for the first-run `uv`
   bootstrap (`curl | sh`), and `git` for the per-task worktrees coding mode
   creates inside a project folder. Neither is guaranteed on a minimal Debian.

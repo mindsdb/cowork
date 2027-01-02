@@ -17,6 +17,8 @@ import Button from '../../components/ui/Button';
 import { MoreMenu, type MoreMenuItem } from '../../components/ui/MoreMenu';
 import { Modal, ModalHeader } from '../../components/ui/Modal';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { readAsOnMac, useKeysGiveWay } from '../../components/ui/useKeysGiveWay';
+import { shortcut, shortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { cn } from '../../lib/cn';
 import type { StartState } from '../start/HostedStartComposer';
 import { AskCardsInFull } from './askCardsInFull';
@@ -133,7 +135,7 @@ export function AskRow({ tone, icon, kind, text, label, title, description, reas
 }
 
 /** A row's button from its card's action, with its chord's hint, such as ⌘↵,
- * or Ctrl↵ where the chord is Ctrl+Enter. A tooltip in words, such as "Sign
+ * or Ctrl+↵ off a Mac. A tooltip in words, such as "Sign
  * off Plan and start Build", shows as the button's title. A primary's words end
  * in an ellipsis where the row is too narrow (ask-cards.css). A sign-off's
  * hand-off draws its primary with it too (HandOffActions). */
@@ -193,21 +195,30 @@ function foldingRoom(row: Element, host: Element): number {
   return others.reduce((room, button) => room - leastWidth(button) - pixels(own.columnGap), inside);
 }
 
-/** Whether a row of buttons is too narrow for all of its folding answer's
- * words, whose end names the stage it sends back to. The ref goes on the row,
- * which keeps the answer in FoldedAnswer while it folds. The stage line's
- * group is only as wide as its buttons, so there the line around it is
- * measured. */
-export function useFolds(offered: boolean): [(row: HTMLElement | null) => void, boolean] {
+/* The box whose width the row's buttons don't set. The stage line's group is
+   only as wide as its buttons, so there it is the line around it. */
+function rowHost(row: HTMLElement | null): Element | null {
+  return row?.closest('.factory-stage-row__line') ?? row?.parentElement ?? null;
+}
+
+/** How a row of buttons fits its width: whether it is too narrow for all of its
+ * folding answer's words, whose end names the stage it sends back to, and
+ * whether it leaves out its key hints. The ref goes on the row, which keeps the
+ * answer in FoldedAnswer while it folds. */
+export function useRowFit(offered: boolean): { row: (row: HTMLElement | null) => void; folds: boolean; keysOut: boolean } {
   const [row, setRow] = useState<HTMLElement | null>(null);
   const [folds, setFolds] = useState(false);
+  const keysOut = useKeysGiveWay(row);
   useLayoutEffect(() => {
-    const host = row?.closest('.factory-stage-row__line') ?? row?.parentElement;
+    const host = rowHost(row);
     if (!offered || !row || !host) return;
-    /* No layout to measure reads as 0, which is unknown, not narrow. */
+    /* It reads the row as a Mac draws it, so the row folds at one width on
+       every computer, and a key hint that comes or goes never folds it. The
+       hint then gives way in the row as folded. No layout to measure reads as
+       0, which is unknown, not narrow. */
     const measure = () => {
       const answer = row.querySelector('.factory-ask__send-back');
-      if (answer) setFolds(host.clientWidth > 0 && foldingRoom(row, host) < answer.getBoundingClientRect().width);
+      if (answer) setFolds(readAsOnMac(row, () => host.clientWidth > 0 && foldingRoom(row, host) < answer.getBoundingClientRect().width));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -218,11 +229,11 @@ export function useFolds(offered: boolean): [(row: HTMLElement | null) => void, 
     for (const button of row.querySelectorAll('button')) observer.observe(button);
     return () => observer.disconnect();
   }, [row, offered, folds]);
-  return [setRow, offered && folds];
+  return { row: setRow, folds: offered && folds, keysOut };
 }
 
 /** A folding answer whose row holds it in the ⋯ menu: it keeps its box, unseen
- * and out of reach, so useFolds can tell when its words fit again. */
+ * and out of reach, so useRowFit can tell when its words fit again. */
 export function FoldedAnswer({ children }: { children: ReactNode }) {
   return <span aria-hidden="true" className="factory-ask__folded-answer">{children}</span>;
 }
@@ -236,8 +247,8 @@ export function AskButtons({ actions = {}, describedBy, folding, children, onDet
   const { secondary, primary, overflow = [] } = actions;
   const own = Children.toArray(children);
   const detailsInMenu = [secondary, primary, folding, ...own].filter(Boolean).length >= 2;
-  const [row, folds] = useFolds(Boolean(folding));
-  return <div ref={row} data-folded={folds || undefined} className={cn('factory-ask__buttons', className)}>
+  const { row, folds, keysOut } = useRowFit(Boolean(folding));
+  return <div ref={row} data-folded={folds || undefined} data-keys-out={keysOut ? '' : undefined} className={cn('factory-ask__buttons', className)}>
     {folds ? <FoldedAnswer>{folding?.button}</FoldedAnswer> : folding?.button}
     {secondary && <RowButton action={secondary} describedBy={describedBy} />}
     {primary && <RowButton action={primary} primary={primary.tone !== 'danger'} describedBy={describedBy} />}
@@ -268,9 +279,9 @@ export function isRowKey(event: KeyboardEvent<HTMLElement>, mac: boolean): boole
     && !event.altKey && !event.shiftKey && !event.repeat;
 }
 
-/** ⌘↵ alone, as a row's Start or primary button takes it. */
+/** The platform's chord alone on Enter, ⌘↵ or Ctrl+Enter, as a row's Start or primary button takes it. */
 export function isRowStartKey(event: KeyboardEvent<HTMLElement>): boolean {
-  return isRowKey(event, true);
+  return isRowKey(event, usesMacShortcuts());
 }
 
 /** Clicks the Start of the composer kept in a row's Details, so its checks,
@@ -289,9 +300,9 @@ export function RowStartButton({ state, content, onReview, label }: {
   state: StartState | null; content: HTMLElement; onReview: () => void; label?: string;
 }) {
   const { t } = useTranslation('factory');
-  return <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" disabled={!state?.canStart}
+  return <Button size="sm" variant="primary" aria-keyshortcuts={shortcutAria('Enter')} disabled={!state?.canStart}
     aria-busy={state?.busy || undefined} onClick={() => startFromRow({ state, content, onReview })}>
-    <span className="min-w-0 truncate">{state?.busy ? t('startBox.preparing') : label ?? t('startBox.start')}</span><kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
+    <span className="min-w-0 truncate">{state?.busy ? t('startBox.preparing') : label ?? t('startBox.start')}</span><kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcut('↵')}</kbd>
   </Button>;
 }
 
@@ -387,7 +398,7 @@ export function AskDetails({ open, onClose, title, aside, subtitle, content, chi
     <div ref={holder} hidden className="factory-ask-details__holder" />
     {/* A modal hides the stage from assistive technology, so its Details must show the refusal locally. */}
     {createPortal(<AskCardsInFull.Provider value={null}>{children}</AskCardsInFull.Provider>, content)}
-    <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight={DETAILS_MAX_HEIGHT}
+    <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight={DETAILS_MAX_HEIGHT} closesForSignInTab
       initialFocus={initialFocus && (() => initialFocus() ?? true)}>
       <ModalHeader id={titleId} title={<div className="factory-ask-details__head">
         <h2 className="factory-ask-details__title">{title}</h2>{aside}

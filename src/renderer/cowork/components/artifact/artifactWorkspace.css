@@ -31,6 +31,12 @@
 /* Filling the window on a Mac, the line starts past the window's buttons and
    sits on their line, like a full screen doc's header (docPane.css). */
 .artifact-viewer-topbar[data-corner='window'] { min-height: 62px; padding-left: 103px; }
+/* Linux draws the desktop's own buttons over it instead, at either end. */
+.artifact-viewer-topbar[data-corner='window-buttons'] {
+  min-height: 62px;
+  padding-left: calc(var(--space-3) + var(--window-controls-start));
+  padding-right: calc(var(--space-3) + var(--window-controls-end));
+}
 /* A long address never crowds the line: the pill stops at a readable width
    and shrinks first (its URL keeps the middle ellipsis), so the actions stay
    on one line and the title keeps its share. */

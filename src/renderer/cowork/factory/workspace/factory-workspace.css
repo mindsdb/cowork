@@ -358,7 +358,13 @@ body[data-theme="dark"] .factory-workspace__bar {
 /* While the title bar row holds the tab strip, the row is 48px tall: the
    tabs sit on its bottom line, so their text centers 32px from the window's
    top, level with the macOS window controls and the side bar's head. */
-.app-titlebar:has(> .app-titlebar__slot > .factory-titlebar) { height: 48px; }
+/* The strip's ground and its bottom line run on under the window buttons that
+   Linux draws at the row's end. */
+.app-titlebar:has(> .app-titlebar__slot > .factory-titlebar) {
+  height: 48px;
+  background: var(--factory-tabs-bg);
+  box-shadow: inset 0 -1px var(--line);
+}
 .app-titlebar__view.factory-titlebar { align-items: stretch; padding: 0; }
 .app-titlebar .factory-tabs { height: 100%; }
 /* The web drawer's button, level with the tabs, on the strip's own ground. */

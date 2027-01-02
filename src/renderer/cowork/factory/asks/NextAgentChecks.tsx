@@ -54,7 +54,7 @@ export interface NextAgentChecks {
    * else that holds it, so the button reads Start anyway. */
   readonly warned: boolean;
   /** What NextAgentNotes draws, or null until every read answered. */
-  readonly notes: (Omit<Answered, 'start'> & { readonly supported: boolean; readonly tabNotes: boolean; readonly reread: () => void }) | null;
+  readonly notes: (Omit<Answered, 'start'> & { readonly pick: Pick<FactoryStartPick, 'harness' | 'launch_mode'>; readonly supported: boolean; readonly tabNotes: boolean; readonly reread: () => void }) | null;
 }
 
 /* One object, since the read makes a new one at each render. */
@@ -97,7 +97,7 @@ export function useNextAgentChecks({ ask, nextAgent, pick, workKind, repositorie
   return {
     shown: { checks: kept.checks, skills: kept.skillRead.status === 'ready' ? kept.skillRead.value : null },
     warned: gate === 'warned' && kept.repoCheck === 'ready' && shellRunsHarness(harness),
-    notes: { repoCheck: kept.repoCheck, skillRead: kept.skillRead, checks: kept.checks, supported, tabNotes: !service, reread },
+    notes: { repoCheck: kept.repoCheck, skillRead: kept.skillRead, checks: kept.checks, pick: { harness, launch_mode: launchMode }, supported, tabNotes: !service, reread },
   };
 }
 
@@ -115,7 +115,7 @@ export function NextAgentNotes({ checks, agent, projectId, id }: {
 }) {
   return <div id={id} role="status" className="factory-ask__next-checks">
     {checks.notes && <RefusalLinesContext value={true}>
-      <StartReadNotes {...checks.notes} agent={agent} projectId={projectId} showRoleLines={false} />
+      <StartReadNotes {...checks.notes} agent={agent} projectId={projectId} signOff showRoleLines={false} />
     </RefusalLinesContext>}
   </div>;
 }

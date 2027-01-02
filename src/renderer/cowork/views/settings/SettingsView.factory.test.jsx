@@ -210,7 +210,7 @@ describe('SettingsView — the Factory group', () => {
     expect(within(nav()).getByRole('button', { name: 'Notifications' })).toHaveAttribute('aria-current', 'page');
     const pane = await screen.findByRole('region', { name: 'Notifications' });
     expect(await within(pane).findByRole('switch', { name: 'Something fails' })).not.toBeChecked();
-    expect(within(pane).getAllByRole('switch')).toHaveLength(5);
+    expect(within(pane).getAllByRole('switch')).toHaveLength(4);
   });
 
   it('opens the Records pane from Factory and lists the stores that still hold records', async () => {
@@ -226,7 +226,7 @@ describe('SettingsView — the Factory group', () => {
     expect(within(nav()).getByRole('button', { name: 'Records' })).toHaveAttribute('aria-current', 'page');
     const pane = await screen.findByRole('region', { name: 'Records' });
     expect(within(pane).getByRole('button', { name: 'Delete all records…' })).toBeEnabled();
-    expect(await within(pane).findByText('Records Cowork can’t tie to an organization are still on this Mac.'))
+    expect(await within(pane).findByText('Records Cowork can’t tie to an organization are still on this computer.'))
       .toBeInTheDocument();
     expect(records.pending).toHaveBeenCalledTimes(1);
   });

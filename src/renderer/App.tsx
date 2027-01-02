@@ -24,6 +24,7 @@ import { setDraftLinks } from './lib/draftLinks';
 import { setArtifactWebsites } from './lib/artifactWebsites';
 import { resolveDocsEnabled, setDocsEnabled } from './lib/docsEnabled';
 import { trackBootScreenResolved, trackShellUpdatePhase, drainUpdateJournal } from './cowork/lib/analytics';
+import { reportTitleRow } from './cowork/lib/titleRow';
 import { FADE_MS, launchHold } from './lib/bootWelcome';
 import { runPostAuthHandshake } from './lib/postAuth';
 import type { BootPhase } from '../shared/boot-status';
@@ -138,10 +139,18 @@ export default function App() {
     document.body.classList.remove('gf-theme-dark', 'gf-theme-light');
     document.body.classList.add(theme === 'light' ? 'gf-theme-light' : 'gf-theme-dark');
     document.body.dataset.theme = theme;
+    reportTitleRow();
     const gf = (window as unknown as { gravityField?: { setTheme?: (t: string) => void } }).gravityField;
     if (gf && typeof gf.setTheme === 'function') gf.setTheme(theme);
     applyArcadePreset(skin);
   }, [theme, skin]);
+
+  // A page change can add or remove the title row, and a zoom resizes it.
+  useEffect(() => {
+    reportTitleRow();
+    window.addEventListener('resize', reportTitleRow);
+    return () => window.removeEventListener('resize', reportTitleRow);
+  }, [page]);
 
   // Mounted for the app's lifetime so shell milestones reach PostHog from the
   // first screen, onboarding included.
@@ -310,6 +319,9 @@ export default function App() {
   }, [page]);
 
   const isMac = host.isMac();
+  const buttonsOverPage = host.hasWindowButtonOverlay();
+  // Where a notice clears the window's buttons on the pages with no title row.
+  const noticeTop = isMac ? 40 : buttonsOverPage ? 56 : 12;
   const isArcadePage = page !== 'terminal';
   // The two dead ends before the app: setup failed, or the hosted service isn't ready.
   const blocked = page === 'setupError' ? 'setupError'
@@ -320,7 +332,7 @@ export default function App() {
   return (
     <>
       {/* Drag overlay for the chromeless arcade pages (auth/setup). */}
-      {isMac && isArcadePage && <div className="titlebar-drag" />}
+      {(isMac || buttonsOverPage) && isArcadePage && <div className="titlebar-drag" />}
 
       {/* The restart confirmation behind every update Restart (ENG-3291). Mounted
           here for the same reason as the ownership dialog: it must reach a
@@ -353,7 +365,7 @@ export default function App() {
           verdict={shellSupport}
           shellAuto={updateState?.shell.snapshot ?? null}
           onDismiss={() => setTooOldDismissed(true)}
-          topOffset={isMac ? 40 : 12}
+          topOffset={noticeTop}
         />
       )}
 
@@ -361,7 +373,7 @@ export default function App() {
         <ShellOsCappedNotice
           verdict={shellSupport}
           onDismiss={() => setOsCappedDismissed(true)}
-          topOffset={isMac ? 40 : 12}
+          topOffset={noticeTop}
         />
       )}
 

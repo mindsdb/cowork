@@ -17,6 +17,10 @@ import { diagnostic } from '../shared/diagnostics';
 // refresh tokens, plus the 15 static ENG-1241 credentials + a generation
 // marker), so one file avoids directory/many-file edge cases for a store
 // this small.
+//
+// An entry of null is a delete the password store did not take: on Linux the
+// store still holds the value, so the delete waits here with the writes
+// (waitingChange).
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -55,6 +59,8 @@ function decrypt(value: string): string {
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
 }
 
+type Store = Record<string, string | null>;
+
 /* A store another account wrote while an older build left the home open, or a
  * link to one, reads as empty (`readOwnTextFileSync`), and the next write
  * replaces it with a file of the user's own (`writePrivateFileSync`), so no
@@ -68,7 +74,7 @@ function decrypt(value: string): string {
  * that is another account's FUSE mount, whose daemon serves whatever file it
  * likes and gets whatever is written there (`throwIfHomeRefused`), the store
  * reads as empty and every write throws. */
-function readStore(): Record<string, string> {
+function readStore(): Store {
   let raw: string | null;
   try {
     throwIfHomeRefused(path.dirname(FALLBACK_FILE));
@@ -87,26 +93,66 @@ function readStore(): Record<string, string> {
   }
 }
 
-function writeStore(store: Record<string, string>): void {
+function writeStore(store: Store): void {
   throwIfHomeRefused(path.dirname(FALLBACK_FILE));
   fs.mkdirSync(path.dirname(FALLBACK_FILE), { recursive: true, mode: 0o700 });
   writePrivateFileSync(FALLBACK_FILE, JSON.stringify(store));
 }
 
-export function getFallbackPassword(service: string, account: string): string | null {
-  let store: Record<string, string>;
+/** The write or delete the password store did not take: its value, null for a
+ *  delete, or undefined when none waits or it can't be read. */
+export function waitingChange(service: string, account: string): string | null | undefined {
+  let store: Store;
   try {
     store = readStore();
   } catch {
-    return null;
+    return undefined;
   }
   const value = store[entryKey(service, account)];
-  if (value === undefined) return null;
+  if (value === undefined || value === null) return value;
   try {
     return decrypt(value);
   } catch (err) {
     diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_could_not_decrypt_entry_for", `[keychain-fallback] could not decrypt entry for ${service}:${account}:`, err);
-    return null;
+    return undefined;
+  }
+}
+
+export function getFallbackPassword(service: string, account: string): string | null {
+  return waitingChange(service, account) ?? null;
+}
+
+/** The accounts of a service that have a change waiting; none in a store that
+ *  can't be read, so such a store never keeps the password store shut. */
+export function waitingAccounts(service: string): string[] {
+  const prefix = JSON.stringify([service]).slice(0, -1) + ',';
+  let store: Store;
+  try {
+    store = readStore();
+  } catch {
+    return [];
+  }
+  return Object.keys(store).filter((key) => key.startsWith(prefix)).flatMap((key) => {
+    try {
+      const account: unknown = JSON.parse(key)[1];
+      return typeof account === 'string' ? [account] : [];
+    } catch {
+      return []; // not a key this file wrote
+    }
+  });
+}
+
+/** Records a delete the password store did not take. A home that takes no
+ *  write keeps no record, and the caller's delete still goes on: false. */
+export function setFallbackDeleted(service: string, account: string): boolean {
+  try {
+    const store = readStore();
+    store[entryKey(service, account)] = null;
+    writeStore(store);
+    return true;
+  } catch (err) {
+    diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_could_not_record_a_delete", '[keychain-fallback] could not record a delete the password store did not take:', err);
+    return false;
   }
 }
 
@@ -119,7 +165,7 @@ export function setFallbackPassword(service: string, account: string, value: str
 /* A store whose owner Cowork could not check (`readStore`) is left as it is,
  * as one that holds no such entry is. */
 export function deleteFallbackPassword(service: string, account: string): void {
-  let store: Record<string, string>;
+  let store: Store;
   try {
     store = readStore();
   } catch (err) {

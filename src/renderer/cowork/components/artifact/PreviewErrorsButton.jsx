@@ -9,6 +9,7 @@ import Ico from '../Icons';
 import { Button, OutsidePressLayer, Tooltip } from '../ui';
 import { IconButton } from './ArtifactViewerIconButton';
 import i18n, { useTranslation } from '../../../lib/i18n';
+import { popupPadding } from '../ui/popupPadding';
 
 const reported = (count) => i18n.t('previewErrors.reported', { ns: 'artifacts', count });
 
@@ -86,7 +87,7 @@ function PreviewErrorsPopover({ errors, onDismiss }) {
           />
         </Tooltip>
         <Popover.Portal>
-          <Popover.Positioner side="bottom" align="end" sideOffset={8} style={{ zIndex: 90 }}>
+          <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={popupPadding()} style={{ zIndex: 90 }}>
             <Popover.Popup
               className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body"
               style={{ width: 'min(400px, 92vw)' }}

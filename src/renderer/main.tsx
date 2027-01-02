@@ -25,7 +25,7 @@ import './styles.css';
 import { loadSkin } from './lib/skins';
 import { whenI18nReady } from './lib/i18n';
 import { purgeOrganizationScopedState, purgeStaleAccountState } from './cowork/lib/accountLocalState';
-import { accountSessionSync } from './platform/host';
+import { accountSessionSync, isMac } from './platform/host';
 import { allowPreviewListenerInThisWindow } from './lib/previewListener';
 import { reset as resetOnboardingProgress } from './cowork/components/onboarding/onboardingStore';
 
@@ -99,6 +99,9 @@ if (typeof window !== 'undefined' && !window.antontron) {
     document.body.dataset.skin = loadSkin();
     document.body.classList.add(theme === 'light' ? 'gf-theme-light' : 'gf-theme-dark');
   })();
+
+  // globals.css gives every scroll area the thin bar of .scroll-clean.
+  if (!isMac()) document.documentElement.dataset.thinScrollbars = '';
 
   allowPreviewListenerInThisWindow();
 

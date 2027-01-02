@@ -119,6 +119,7 @@ import { Tooltip } from './ui';
 import { useTranslation } from '../../lib/i18n';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { cleanRequiredTier, isPaidPlan, windowState } from '../lib/subscriptionPlan';
+import { popupPadding } from './ui/popupPadding';
 
 // How long the flyout stays open after the pointer leaves both the footer
 // row and the panel itself, with nothing else happening — long enough that
@@ -405,7 +406,7 @@ function EffortFooter({
         {rowContent}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="right" align="start" sideOffset={4} style={{ zIndex }}>
+        <Popover.Positioner side="right" align="start" sideOffset={4} collisionPadding={popupPadding()} style={{ zIndex }}>
           <Popover.Popup
             onMouseEnter={cancelClose}
             onMouseLeave={scheduleClose}

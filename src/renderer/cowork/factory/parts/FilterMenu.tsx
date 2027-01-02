@@ -39,6 +39,7 @@ import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 import './parts.css';
+import { popupPadding } from '../../components/ui/popupPadding';
 
 export interface FilterOption {
   value: string;
@@ -185,7 +186,7 @@ export function FilterPopover({ menu, properties, onToggleValue, onSetFlag }: Fi
       {menu.open && <PressOutside onPress={close} />}
       <Popover.Root open={menu.open} onOpenChange={next => { if (!next) close(); }}>
         <Popover.Portal>
-          <Popover.Positioner anchor={anchor} side="bottom" align="start" sideOffset={5} style={{ zIndex: 90 }}>
+          <Popover.Positioner anchor={anchor} side="bottom" align="start" sideOffset={5} collisionPadding={popupPadding()} style={{ zIndex: 90 }}>
             <Popover.Popup className="factory-popup factory-filter-popup" aria-label={t('parts.filter.filter')} onKeyDown={moveFocus}
               finalFocus={() => (menu.anchor?.isConnected ? menu.anchor : true)}>
               <FilterPanel key={menu.opens} start={menu.start} properties={properties} onToggleValue={onToggleValue}

@@ -24,6 +24,7 @@ export function NotificationSettings({ bridge = host.factoryNotifications, accou
 function PreferencePanel({ bridge }: { bridge: Bridge | null }) {
   const { t } = useTranslation('factory');
   const titleId = useId();
+  const mac = host.isMac();
   const [state, setState] = useState<FactoryNotificationPreferenceState | null>(null);
   const [error, setError] = useState<'loadFailed' | 'saveFailed' | null>(null);
   const [retry, setRetry] = useState(0);
@@ -103,7 +104,7 @@ function PreferencePanel({ bridge }: { bridge: Bridge | null }) {
     <section aria-labelledby={titleId} className="flex flex-col gap-3.5">
       <div>
         <h2 id={titleId} className="font-body text-[22px] font-semibold text-ink m-0">{t('notifications.settings.title')}</h2>
-        <p className="m-0 mt-1 text-[13px] text-ink-3">{t('notifications.settings.intro')}</p>
+        <p className="m-0 mt-1 text-[13px] text-ink-3">{t(mac ? 'notifications.settings.introMac' : 'notifications.settings.intro')}</p>
       </div>
       {shownError && <div role="alert" className="flex items-center gap-3 text-sm">
         {t('notifications.settings.' + shownError)}
@@ -115,10 +116,11 @@ function PreferencePanel({ bridge }: { bridge: Bridge | null }) {
           <h3 id={titleId + '-kinds'} className="mb-0.5 mt-3.5 text-base font-semibold text-ink">{t('notifications.settings.notifyWhen')}</h3>
           {kinds.map(row)}
         </div>
-        <div role="group" aria-labelledby={titleId + '-dock'} className="rounded-card border border-solid border-line bg-surface px-[18px] py-0.5">
+        {/* Only a Mac has a Dock icon to put the dot on. */}
+        {mac && <div role="group" aria-labelledby={titleId + '-dock'} className="rounded-card border border-solid border-line bg-surface px-[18px] py-0.5">
           <h3 id={titleId + '-dock'} className="mb-0.5 mt-3.5 text-base font-semibold text-ink">{t('notifications.settings.dock')}</h3>
           {row('badge')}
-        </div>
+        </div>}
       </div>}
     </section>
   );

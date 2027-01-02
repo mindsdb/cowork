@@ -51,6 +51,7 @@ const electron = vi.hoisted(() => {
     isLoading() { return this.loading; }
     stop = vi.fn(() => { this.loading = false; });
     isDestroyed() { return this.destroyed; }
+    insertCSS = vi.fn<(css: string, options?: { cssOrigin?: string }) => Promise<string>>(async () => 'css-key');
     close() { this.destroyed = true; }
     reload = vi.fn();
     reloadIgnoringCache = vi.fn();
@@ -213,6 +214,20 @@ describe('ElectronTab', () => {
     const page = await tab.read(100);
     expect(page.challenges).toEqual([{ host: 'challenges.cloudflare.com', kind: 'cloudflare' }]);
     expect(frame.executeJavaScript).not.toHaveBeenCalled();
+  });
+
+  it.each([['linux', 1], ['darwin', 0], ['win32', 0]] as const)('on %s, clears each document\'s own drag region %i time(s) as it loads', (platform, times) => {
+    const real = process.platform;
+    Object.defineProperty(process, 'platform', { value: platform });
+    try {
+      const { contents } = setup();
+      contents.listeners['dom-ready'][0]();
+      expect(contents.insertCSS).toHaveBeenCalledTimes(times);
+      // From the moment a new page is on screen, not only once it is parsed.
+      contents.listeners['did-navigate'].forEach((navigated: (...args: unknown[]) => void) => navigated());
+      expect(contents.insertCSS).toHaveBeenCalledTimes(2 * times);
+      if (times) expect(contents.insertCSS).toHaveBeenCalledWith(expect.stringContaining('no-drag !important'), { cssOrigin: 'user' });
+    } finally { Object.defineProperty(process, 'platform', { value: real }); }
   });
 
   it('starts the secret-field watch as each document loads, and when asked', () => {
@@ -514,15 +529,30 @@ describe('ElectronTab', () => {
     });
   });
 
-  it.each(['win32', 'linux'] as const)('leaves Cmd+J and Cmd+T to the page on %s, where there is no Terminal', (platform) => {
+  it.each(['win32', 'linux'] as const)("sends the person's Ctrl+` and Ctrl+Shift+` to the window's Terminal on %s while the window shows it, and leaves J and T to the page", (platform) => {
     onPlatform(platform, () => {
       const { contents, window } = setup();
-      setUserTerminalAvailable(true);
-      try {
+      const press = (key: Record<string, unknown>) => {
         const event = { preventDefault: vi.fn() };
-        contents.listeners['before-input-event'][0](event, { type: 'keyDown', key: 't', code: 'KeyT', meta: true, control: false, shift: false, alt: false });
-        expect(event.preventDefault).not.toHaveBeenCalled();
-        expect(window.webContents.send).not.toHaveBeenCalled();
+        contents.listeners['before-input-event'][0](event, {
+          type: 'keyDown', key: '`', code: 'Backquote', meta: false, control: true, shift: false, alt: false, isAutoRepeat: false, isComposing: false, ...key,
+        });
+        return event.preventDefault.mock.calls.length;
+      };
+      try {
+        // Hidden Terminal: the page keeps both chords.
+        expect(press({})).toBe(0);
+        expect(press({ key: '~', shift: true })).toBe(0);
+        setUserTerminalAvailable(true);
+        expect(press({})).toBe(1);
+        expect(press({ key: '~', shift: true })).toBe(1);
+        expect(press({ isAutoRepeat: true })).toBe(1);
+        expect(window.webContents.send.mock.calls).toEqual([[IPC.USER_TERMINAL_TOGGLE], [IPC.USER_TERMINAL_NEW_TAB]]);
+        for (const free of [
+          { control: false }, { alt: true }, { isComposing: true }, { type: 'keyUp' }, { key: 'j', code: 'KeyJ' }, { key: 't', code: 'KeyT' },
+          { key: 't', code: 'KeyT', control: false, meta: true },
+        ]) expect(press(free)).toBe(0);
+        expect(window.webContents.send).toHaveBeenCalledTimes(2);
       } finally {
         setUserTerminalAvailable(false);
       }

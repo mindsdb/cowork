@@ -1,6 +1,7 @@
 /*
  * The question before a quit while hosted agents run. app.ts calls
- * `intercept` as the first statement of its before-quit handler: when it
+ * `intercept` as the first statement of its before-quit handler, and when
+ * the window closes where that quits the app (window-close.ts): when it
  * answers true the quit waits, main pushes the agents to the window, and the
  * window's QuitConfirmHost says it drew the dialog, then answers Quit or
  * Cancel. Quit quits; Cancel leaves the app exactly as it was, because the
@@ -58,7 +59,8 @@ export interface QuitConfirmDeps {
 }
 
 export interface QuitConfirm {
-  /* True when the quit waits for the answer: before-quit returns at once. */
+  /* True when the quit, or the window's close, waits for the answer:
+     before-quit returns at once. */
   intercept(event: Pick<Electron.Event, 'preventDefault'>): boolean;
   /* The system is restarting, shutting down or logging out: app.ts calls it
      from Electron's powerMonitor 'shutdown'. */

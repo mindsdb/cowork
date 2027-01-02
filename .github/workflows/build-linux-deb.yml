@@ -266,6 +266,10 @@ jobs:
             echo "::error::cowork-server $VERSION, the floor this build would bake, does not watch the launch pipe: its cowork/app_secret.py lacks 'stdin_held_open'. Rerun once a cowork-server release that does is on PyPI."
             exit 1
           fi
+          if ! unzip -p "$WHEEL" cowork/app_secret.py | grep -F 'CONNECTOR_SECRETS_CAPABILITY = "connector-secrets-stdin"' > /dev/null; then
+            echo "::error::The minimum server for this Linux build must support private connector credentials on stdin."
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Baking cowork-server floor $VERSION (build_kind=${BUILD_KIND})"
 
@@ -287,6 +291,17 @@ jobs:
           # fail the build if this kind and VITE_MINDS_API_URL target different
           # environments (e.g. preview baked against the prod API).
           COWORK_BUILD_KIND: ${{ inputs.build_kind }}
+
+      # The Factory preview's hooks start this app with no display and an empty
+      # environment, which only the installed package can prove.
+      - name: Check the installed Factory preview's hooks
+        if: inputs.build_kind == 'preview' && inputs.server_ref == 'factory-m0' && steps.channel.outputs.channel == 'git'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ./release/*_"${ARCH}".deb
+          # The link in /usr/bin leads to the executable in /opt.
+          node scripts/factory-preview-hook-smoke.mjs "$(readlink -e /usr/bin/mindshub-cowork-preview)"
 
       - name: Compute artifact name
         id: name

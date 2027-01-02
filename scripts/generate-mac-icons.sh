@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate the macOS .icns app icons from the 1024px source PNGs (macOS only).
+# Regenerate the .icns app icons from the 1024px source PNGs (runs on macOS only).
+# The macOS and Linux builds use them. electron-builder.yml says why Linux does.
 #
 # The mac build is pointed at these .icns files instead of the PNGs. Given a
 # PNG, electron-builder writes the 16/32/64px sizes as icp4/icp5/icp6 entries

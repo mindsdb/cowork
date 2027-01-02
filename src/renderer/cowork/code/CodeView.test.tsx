@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -208,6 +208,8 @@ vi.mock('../components/ConfirmModal', () => ({
   ),
 }));
 
+import { installShowSignInTab } from '../terminal/showSignInTabForTests';
+import { useWaitForSignInTab } from '../terminal/signInTab';
 import CodeView from './CodeView';
 import { MINDS_ADD_FUNDS_URL, MINDS_BILLING_URL, consoleUrlFor } from '../../lib/mindsUrls';
 
@@ -1443,6 +1445,31 @@ describe('CodeView connector return flow', () => {
     fireEvent.click(screen.getByText('Connect GitHub stub'));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mocks.updateProject).not.toHaveBeenCalled();
+  });
+
+  it.each([['its page', true], ['another mode', false], ['Connectors', false]])('counts the open project editor as waiting for a sign-in tab only where it shows: %s', (where, waits) => {
+    const terminal = installShowSignInTab();
+    const onPage = vi.fn();
+    const wait = renderHook(() => useWaitForSignInTab(false));
+    try {
+      const { rerender, props } = renderCode({ projectsOpen: true, onOpenConnectors: vi.fn() });
+      render(<button onClick={onPage}>Page</button>);
+      fireEvent.click(screen.getByText('Edit project stub'));
+      if (where === 'another mode') rerender(<CodeView {...props} active={false} />);
+      if (where === 'Connectors') {
+        fireEvent.click(screen.getByText('Open Connectors from settings'));
+        rerender(<CodeView {...props} projectsOpen={false} connectorsOpen />);
+      }
+      expect(screen.getByText(waits ? 'Project settings modal' : 'Project settings modal (suspended)')).toBeInTheDocument();
+      terminal.show();
+      expect(wait.result.current).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Page' }));
+      expect(onPage).toHaveBeenCalledTimes(waits ? 0 : 1);
+      expect(wait.result.current).toBe(false);
+    } finally {
+      wait.unmount();
+      terminal.restore();
+    }
   });
 
   it('suspends the unified project editor until Factory Settings closes', async () => {

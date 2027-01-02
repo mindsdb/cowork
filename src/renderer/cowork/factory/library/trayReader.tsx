@@ -23,7 +23,7 @@ import { TRAY_NOTE_MAX_CHARS, type TrayAnchor, type TrayNote, type TraySendRow }
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { openCapture } from '../capture/captureStore';
-import { acceptsFactoryShortcut } from '../keys/factoryKeys';
+import { acceptsFactoryShortcut, factoryChordKey } from '../keys/factoryKeys';
 import { anchorFromRange, resolveAnchor, type TextRange } from './anchorResolver';
 import { paintMarkNumbers, trayMarkLayer, type NumberedMark } from './trayMarks';
 import { placeNote, placeSent, type TrayPlacement, type TrayPlacements } from './trayModel';
@@ -504,8 +504,9 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
 
   /* ] takes Option, since German, Italian, Spanish and French Mac layouts
      type it with Option, and Chromium reports it as ']' with altKey set.
-     The selection's keys read their letter as Factory's other letter keys
-     do (FactoryKeysHost), so Caps Lock still counts. */
+     The selection's keys read their letter as Factory's other keys do, a
+     chord by factoryChordKey and ⇧C alone as FactoryKeysHost, so Caps Lock
+     still counts. */
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const current = latest.current;
     if (!current || !acceptsFactoryShortcut(event.nativeEvent)) return;
@@ -527,7 +528,7 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
       return;
     }
     if (event.altKey || !event.shiftKey) return;
-    const letter = event.key.toUpperCase();
+    const letter = (command ? factoryChordKey(event.nativeEvent) : event.key).toUpperCase();
     /* ⇧C with words selected here quotes them with their page and line, so
        Factory's own ⇧C (FactoryKeysHost) must not open a second box. With
        nothing selected, the key goes on to it. */

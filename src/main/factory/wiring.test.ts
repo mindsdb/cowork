@@ -307,6 +307,11 @@ describe('the factory hooks in app.ts', () => {
     );
   });
 
+  /* Off macOS, closing the main window stops the agents and quits. */
+  it('asks the quit question before the main window closes where that quits the app', () => {
+    expect(source).toContain("  mainWindow.on('close', (event) => {\n    if (shouldQuitWhenAllWindowsClosed(process.platform)) quitConfirm.intercept(event);\n  });\n");
+  });
+
   /* quit-confirm.test.ts runs the question itself. */
   it('asks before a quit as the first step of before-quit, ahead of the quitting flag and the drain', () => {
     const start = source.indexOf("app.on('before-quit', (event) => {");
@@ -546,6 +551,30 @@ describe("server-process.ts's test for a factory run", () => {
     expect(source).toContain('const installHooks = factoryRunEnabled();');
     expect(source).toContain('if (installHooks) {\n      try {\n        installHookShim(accountDataRootAtSpawn, process.execPath, hookEntry)');
     expect(source).toContain("app.isPackaged ? packagedRelayClient(process.execPath) : undefined");
+    expect(source).toContain("if (installHooks) {\n      try {\n        /* The relay tells");
+  });
+});
+
+describe('the hooks ENG-6082 adds for Linux', () => {
+  it('keeps the app through a session end until its agents are down', () => {
+    const app = readFileSync(resolve(__dirname, '../app.ts'), 'utf-8');
+    expect(app).toContain('\nkeepAppThroughSessionEnd(app);\n');
+  });
+
+  it('draws the window without a title bar of its own, and fits the system’s buttons to the page’s top row', () => {
+    const app = readFileSync(resolve(__dirname, '../app.ts'), 'utf-8');
+    expect(app).toContain('\n    ...windowFrame(),\n');
+    expect(app).toContain(`
+  ipcMain.on(IPC.APP_TITLE_ROW, (event, row: unknown) => {
+    if (mainWindow && isTerminalWindow(event)) fitWindowButtons(mainWindow, row);
+  });
+`);
+  });
+
+  it('gives a focused terminal its keys in every view', () => {
+    const app = readFileSync(resolve(__dirname, '../../renderer/cowork/App.jsx'), 'utf-8');
+    expect(app).toContain("import { useTerminalKeys } from './terminal/useTerminalKeys';");
+    expect(app).toContain('\n  useTerminalKeys();\n');
   });
 });
 

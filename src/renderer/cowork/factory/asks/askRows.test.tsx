@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
@@ -18,6 +19,7 @@ import type { CloseHandoff } from '../../../../shared/factory-contract';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
 import { saveOpenPageEdit } from '../library/PageEditor';
+import { installShowSignInTab } from '../../terminal/showSignInTabForTests';
 
 const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
 const openSettings = vi.hoisted(() => vi.fn());
@@ -131,7 +133,7 @@ describe('open asks as rows', () => {
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
     render(rows([planDraft(), build], onAnswer));
     const row = askRow(/Add retry to the sync job$/);
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Review and sign off⌘↵', 'Details']);
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Review and sign offCtrl+↵', 'Details']);
     const review = within(row).getByRole('button', { name: 'Review and sign off' });
     expect(review).toHaveClass('primary');
     expect(within(row).getByRole('button', { name: /^Details / })).not.toHaveClass('primary');
@@ -144,24 +146,24 @@ describe('open asks as rows', () => {
     await waitFor(() => expect(signOff).toHaveFocus());
     expect(onAnswer).not.toHaveBeenCalled();
 
-    /* ⌘↵ on the focused Sign off sends one sign-off. */
-    fireEvent.keyDown(signOff, { key: 'Enter', metaKey: true });
+    /* The chord on the focused Sign off sends one sign-off. */
+    fireEvent.keyDown(signOff, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('draft', { decision: 'sign_off', opened_seq: 16 }));
   });
 
-  it("opens Plan's draft on ⌘↵ on its row and sends nothing, while ⌘↵ on Build's row still signs off", async () => {
+  it("opens Plan's draft on Ctrl+Enter on its row and sends nothing, while Ctrl+Enter on Build's row still signs off", async () => {
     const build = ask('build', { kind: 'sign_off', session_id: 'build-1', work_item_id: 'wi_1', opened_seq: 17, agent_name: 'Build',
       summary: 'Review the parser change.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
     render(rows([planDraft(), build], onAnswer));
-    fireEvent.keyDown(askRow(/Add retry to the sync job$/), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(askRow(/Add retry to the sync job$/), { key: 'Enter', ctrlKey: true });
     const details = within(await screen.findByRole('dialog'));
     await waitFor(() => expect(details.getByRole('button', { name: 'Sign off' })).toHaveFocus());
     expect(onAnswer).not.toHaveBeenCalled();
     await closeDetails();
     const buildRow = askRow(/Review the parser change\.$/);
     expect(within(buildRow).getByRole('button', { name: 'Sign off' })).toHaveClass('primary');
-    fireEvent.keyDown(buildRow, { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(buildRow, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('build', { decision: 'sign_off', opened_seq: 17 }));
   });
 
@@ -249,13 +251,14 @@ describe('open asks as rows', () => {
     expect(screen.queryByText(/touch done\.txt/)).toBeNull();
   });
 
-  it("gives a permission's row Deny and Allow once ⌘↵, which ⌘↵ on the row presses", async () => {
+  it.each(CHORD_PLATFORMS)("gives a permission's row Deny and Allow once, which $hint on the row presses on $name", async platform => {
+    runOn(platform);
     const onAnswer = vi.fn(async () => {});
     render(rows([command('own', 'touch probe.txt')], onAnswer));
     const row = askRow(/touch probe\.txt/);
     /* Off the agent page, a Claude Code permission's ⋯ offers its Terminal too. */
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Deny', 'Allow once⌘↵', '']);
-    expect(within(row).getByRole('button', { name: /Allow once/ })).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Deny', 'Allow once' + platform.hint, '']);
+    expect(within(row).getByRole('button', { name: /Allow once/ })).toHaveAttribute('aria-keyshortcuts', platform.aria);
     /* Hover shows the whole command the row may cut, in the app's own hint
        beside the line, and no native title, which macOS may draw at the
        window's corner. */
@@ -267,8 +270,9 @@ describe('open asks as rows', () => {
     expect(hint.closest('[data-side]')).not.toBeNull();
     await userEvent.unhover(line);
     fireEvent.keyDown(row, { key: 'Enter' });
+    fireEvent.keyDown(row, { key: 'Enter', ...platform.otherChord });
     expect(onAnswer).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.keyDown(row, { key: 'Enter', metaKey: true }); });
+    await act(async () => { fireEvent.keyDown(row, { key: 'Enter', ...platform.chord }); });
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('own', { decision: 'allow_once' });
   });
 });
@@ -686,7 +690,7 @@ describe("a Send back's redo", () => {
     /* The send-back glyph, and the kind in the waiting color (ask-cards.css keys it on data-sent-back). */
     expect(row).toHaveAttribute('data-sent-back');
     expect(row.querySelector('.factory-ask-row__icon')).toHaveClass('lucide-undo-2');
-    expect(within(row).getByRole('button', { name: /^Start Build again/ })).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    expect(within(row).getByRole('button', { name: /^Start Build again/ })).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
     expect(within(row).getByRole('button', { name: /^Details / })).toBeInTheDocument();
   });
 
@@ -967,6 +971,29 @@ describe("a sign-off's row that says what it leads to", () => {
   beforeEach(() => { close.mockReset().mockReturnValue(true); });
   afterEach(() => { vi.restoreAllMocks(); signOffStarts.forgetSignOffStarts(); forgetStopHereFailures(); });
 
+  /* Off a Mac, a harness row's Sign in opens a tab in the Terminal panel,
+     which a dialog left open would cover and keep the focus from. */
+  it.each(['row', 'Details'])("closes Build's picks as a sign-in tab shows, from the %s, and gives no button the focus", async place => {
+    const terminal = installShowSignInTab();
+    try {
+      render(page([planSignOff()]));
+      if (place === 'Details') await openDetails();
+      const scope = place === 'Details' ? await screen.findByRole('dialog') : askRow(/Add retry to the sync job$/);
+      const pill = await within(scope).findByRole('button', { name: /’s picks: / });
+      await userEvent.click(pill);
+      await screen.findByRole('dialog', { name: 'Build’s picks' });
+      const focused = vi.fn();
+      document.addEventListener('focusin', focused);
+      terminal.show();
+      await waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).toBeNull());
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+      document.removeEventListener('focusin', focused);
+      expect(focused).not.toHaveBeenCalled();
+    } finally {
+      terminal.restore();
+    }
+  });
+
   /* The board's Button row: Send back to Plan, Build's picks joined to Start build,
      then ⋯ with Stop here. */
   it('lists Send back to Plan, the picks joined to Start build ⌘↵, then ⋯, on the row and in Details, and signs off and starts Build in one click', async () => {
@@ -977,7 +1004,7 @@ describe("a sign-off's row that says what it leads to", () => {
     const pill = await within(row).findByRole('button', { name: /’s picks: / });
     expect(pill).toHaveTextContent('Claude · Opus 5.5 · High');
     expect(pill).toHaveAccessibleName('Build’s picks: Claude · Opus 5.5 · High');
-    const order = ['Send back to Plan', 'Claude · Opus 5.5 · High', 'Start build⌘↵', ''];
+    const order = ['Send back to Plan', 'Claude · Opus 5.5 · High', 'Start buildCtrl+↵', ''];
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(order);
     const handOff = row.querySelector('.factory-ask__buttons')!;
     expect([...handOff.querySelector('.factory-ask__way-forward')!.children]).toEqual([pill, within(row).getByRole('button', { name: 'Start build' })]);
@@ -996,7 +1023,7 @@ describe("a sign-off's row that says what it leads to", () => {
     const primary = within(row).getByRole('button', { name: 'Start build' });
     expect(primary).toHaveClass('primary');
     expect(primary).toHaveAttribute('title', 'Sign off Plan and start Build');
-    expect(primary).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    expect(primary).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
     await userEvent.click(primary);
     expect(request).toHaveBeenCalledExactlyOnceWith({ ask_id: 'plan', project_id: 'p1', work_item_id: 'wi_1', session_id: 'start-1',
       next_agent: 'build', pick: NEXT_PICK, shown: { checks: [], skills: null }, list: expect.any(String) });
@@ -1066,16 +1093,30 @@ describe("a sign-off's row that says what it leads to", () => {
      pill gives all of its room, the other buttons leave Send back to Plan's
      words exactly enough of a 372px `line`. */
   describe('in a row too narrow for Send back to Plan', () => {
-    const WIDTHS: [string, number][] = [['.factory-ask__send-back', 124], ['.factory-ask__next-picks', 200], ['.factory-ask__way-forward', 420], ['.btn.icon', 28]];
+    const [MAC, LINUX] = CHORD_PLATFORMS;
+    /* The control that Start build joins is as wide as the key hint it shows makes it. */
+    const forwardWidth = (forward: Element) => {
+      if (forward.closest('[data-keys-out]')) return 394;
+      return forward.querySelector('kbd')?.textContent === MAC.hint ? 420 : 440;
+    };
     let line = 0;
+    /* The words of the row that its width cuts. */
+    let cut: string | null = null;
     beforeEach(() => {
+      cut = null;
       vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => line);
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        return new DOMRect(0, 0, WIDTHS.find(([part]) => this.matches(part))?.[1] ?? 0, 28);
+        const width = this.matches('.factory-ask__way-forward') ? forwardWidth(this)
+          : this.matches('.factory-ask__next-picks') ? 200 : this.matches('.factory-ask__send-back') ? 124 : this.matches('.btn.icon') ? 28 : 0;
+        return new DOMRect(0, 0, width, 28);
+      });
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return cut !== null && this.matches(cut) ? line + 1 : line;
       });
     });
 
-    it('keeps Send back to Plan in the row where it has room', async () => {
+    it.each(CHORD_PLATFORMS)('keeps Send back to Plan in the row where it has room, at the same width on $name', async platform => {
+      runOn(platform);
       line = 372;
       render(page([planSignOff()]));
       const row = askRow(/Add retry to the sync job$/);
@@ -1084,7 +1125,42 @@ describe("a sign-off's row that says what it leads to", () => {
       expect((await openMore(row)).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Stop here', 'Details']);
     });
 
-    it('puts Send back to Plan first in ⋯, where it opens Details on its note, and there too', async () => {
+    it.each(CHORD_PLATFORMS)('leaves out the key hint only off a Mac, and only while the row cuts a word, on $name', async platform => {
+      runOn(platform);
+      line = 400;
+      const view = render(page([planSignOff()]));
+      const buttons = () => askRow(/Add retry to the sync job$/).querySelector('.factory-ask__buttons');
+      await within(askRow(/Add retry to the sync job$/)).findByRole('button', { name: /’s picks: / });
+      expect(buttons()).not.toHaveAttribute('data-keys-out');
+      cut = '.factory-ask__next-picks-text';
+      view.rerender(page([planSignOff()]));
+      if (platform === MAC) expect(buttons()).not.toHaveAttribute('data-keys-out');
+      else expect(buttons()).toHaveAttribute('data-keys-out');
+      expect(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Start build' })).toHaveAttribute('aria-keyshortcuts', platform.aria);
+      cut = null;
+      view.rerender(page([planSignOff()]));
+      expect(buttons()).not.toHaveAttribute('data-keys-out');
+    });
+
+    it.each(CHORD_PLATFORMS)('leaves out the key hint only off a Mac where the hint wraps the line around it, on $name', async platform => {
+      runOn(platform);
+      line = 400;
+      /* The line is one row high with a Mac's hint, and two with a wider one. */
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        const keys = this.querySelector<HTMLElement>('.factory-ask__buttons:not([data-keys-out]) kbd');
+        return keys?.textContent === LINUX.hint ? 66 : 44;
+      });
+      render(page([planSignOff()]));
+      const row = askRow(/Add retry to the sync job$/);
+      await within(row).findByRole('button', { name: /’s picks: / });
+      const buttons = row.querySelector('.factory-ask__buttons');
+      if (platform === MAC) expect(buttons).not.toHaveAttribute('data-keys-out');
+      else expect(buttons).toHaveAttribute('data-keys-out');
+      expect(row.querySelector('kbd')).toHaveTextContent(platform.hint);
+    });
+
+    it.each(CHORD_PLATFORMS)('puts Send back to Plan first in ⋯ on $name, where it opens Details on its note, and there too', async platform => {
+      runOn(platform);
       line = 371;
       const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
       render(page([planSignOff()], onAnswer));

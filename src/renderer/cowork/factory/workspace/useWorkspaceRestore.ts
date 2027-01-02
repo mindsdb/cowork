@@ -92,7 +92,7 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
   };
 }
 
-/** Takes desktop main's close chord, which closes the active work-item tab, while Factory shows. Other workspaces, settings and windows keep the native menu accelerator. */
+/** Takes desktop main's close chord, which closes the active work-item tab, while Factory shows. Other workspaces, settings and windows keep the native menu accelerator. Off a Mac, a focused terminal gets Ctrl+W, so main leaves it the chord (useTerminalKeys). */
 export function useNativeWorkspaceClose(active: boolean, closeActiveTab: () => void) {
   const close = useRef(closeActiveTab);
   useLayoutEffect(() => { close.current = closeActiveTab; }, [closeActiveTab]);

@@ -76,6 +76,10 @@ interface AntonTronAPI {
   onShellAutoUpdate: (cb: (snapshot: ShellAutoUpdateSnapshot) => void) => () => void;
 
   getPlatform: () => string;
+  /** Linux only: the title row on screen, which the window's buttons fit. */
+  reportTitleRow?: (row: import('../shared/title-row').TitleRow) => void;
+  /* Absent on an older shell. */
+  getArch?: () => string;
   getUIVersion: () => Promise<{ app: string; ui: string | null; source: 'ota' | 'bundled'; buildKind?: string }>;
   openExternal: (url: string) => Promise<void>;
   openPath: (path: string) => Promise<{ ok: boolean; reason?: string }>;

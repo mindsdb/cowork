@@ -47,6 +47,7 @@ vi.mock('../../../platform/host', () => ({
     isElectron: true,
     isWeb: false,
     isMac: () => false,
+    hasWindowButtonOverlay: () => false,
     isLocalApiOrigin: () => true,
     getApiOrigin: () => 'http://127.0.0.1:26866',
     openExternal: vi.fn(),

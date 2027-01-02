@@ -22,6 +22,7 @@ vi.mock('../../../platform/host', () => ({
     get isWeb() { return deployment.isWeb; },
     get isElectron() { return !deployment.isWeb; },
     isMac: () => false,
+    hasWindowButtonOverlay: () => false,
     openExternal,
     getKeychainPref: vi.fn(async () => false),
   },
