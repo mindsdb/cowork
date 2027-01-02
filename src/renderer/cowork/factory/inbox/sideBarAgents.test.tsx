@@ -119,6 +119,15 @@ describe('the rows', () => {
     expect([...container.querySelectorAll('.factory-dot')].map(mark => mark.getAttribute('data-state'))).toEqual([dot, dot]);
   });
 
+  /* The line shows no state in words, so its mark says the one that isn't Working. */
+  it.each([
+    ['names the mark of a session that pauses', /^Pausing\s*Session 1\b/, { state: 'stopping' as const, line_code: 'stopping_turn' as const }],
+    ['names no mark of a working session', /^Session 1\b/, { state: 'working' as const }],
+  ])('%s to a screen reader', (_name, words, fields) => {
+    render(<SessionLine agent={sessionOf('build', ID, [1], { group: 'working', ...fields })} now={NOW} current={false} />);
+    expect(screen.getByRole('button')).toHaveAccessibleName(words);
+  });
+
   it('draws a working session as one line', () => {
     render(<SessionLine agent={sessionOf('build', ID, [1])} now={NOW} current />);
     expect(screen.getByRole('button', { current: 'page' })).toHaveTextContent('Session 1');

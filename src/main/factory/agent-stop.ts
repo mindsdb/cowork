@@ -4,9 +4,9 @@ import {
   FACTORY_COORDINATOR_LIFECYCLE_PATH, type CoordinatorLifecycleAction, WRAP_UP_TEXT, type StopAllRequest, type StopHarness, type StopHow, type StopObservation, type StopObservationOutcome,
   type StopRequest, type StopStep, type TrayPrompt, isOneOf,
 } from '../../shared/factory-contract';
-import { checkTypedBox, readScreenTurn, readScreenVerdict, screenOf, showsVimInsert } from './claude-screen';
+import { checkTypedBox, readScreenTurn, readScreenVerdict, screenOf, showsVimInsert, vimNormalBox } from './claude-screen';
 import { CODEX_STOP_COMMAND } from './codex-args';
-import { checkCodexComposer, codexIdleScreen, codexTookCommand, readCodexVerdict } from './codex-screen';
+import { checkCodexComposer, codexComposerHolds, codexIdleScreen, codexTookCommand, readCodexTurn, readCodexVerdict } from './codex-screen';
 import type { EndAgentResult } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
@@ -127,13 +127,16 @@ export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPr
  *   prompt holds: `passing` when that ends by itself or with what the
  *   Terminal shows, as with a dialog, a recent key or one that stopped the
  *   typing, and `lasting` when only
- *   a prompt the user sends ends it, as with vim's keys (LASTING_CAUSES);
+ *   a prompt the user sends ends it, as with vim's keys (LASTING_CAUSES).
+ *   `ownCommand` marks a Codex composer that holds exactly the stop command
+ *   Cowork left there with no Enter (endCodexCommands), which is unsent text
+ *   and not the user's;
  * - `typed_not_sent`: some of the text may sit in the box with no Enter, and
  *   pressing it back out left the box holding something.
  */
 export type StopPromptResult =
   | { readonly kind: 'entered'; readonly writtenAt: string | null }
-  | { readonly kind: 'not_typed'; readonly draft: boolean; readonly unclear?: 'passing' | 'lasting' }
+  | { readonly kind: 'not_typed'; readonly draft: boolean; readonly unclear?: 'passing' | 'lasting'; readonly ownCommand?: true }
   | { readonly kind: 'typed_not_sent' };
 
 type PromptNotTyped = Extract<StopPromptResult, { kind: 'not_typed' }>;
@@ -143,7 +146,7 @@ const STOP_PROMPT_DRAFT: PromptNotTyped = { kind: 'not_typed', draft: true };
 /* The key log's causes that hold every later typing too, until a prompt the user sends. */
 const LASTING_CAUSES = ['command', 'vim_keys', 'overflow'] as const satisfies readonly NotClearCause[];
 
-/* `insert` is vim's `i`, which only a Pause's key uses (stopTurnForNote). */
+/* `insert` is vim's `a`, which only a Pause's key uses (stopTurnForNote). */
 export type StopKey = 'escape' | 'interrupt' | 'insert';
 
 export interface StopTerminal {
@@ -362,8 +365,12 @@ export async function typeStopPrompt(
   const ownText = claude && verdict.kind === 'text' ? ownWordsIn(screen, ownTexts) : undefined;
   /* Vim's normal mode takes letters as commands. The Esc that left the box
      there counts as one of vim's keys, so going back to insert mode doesn't
-     end the hold. */
-  if (verdict.kind === 'blocked' && verdict.blocker === 'insert_unseen') return { kind: 'not_typed', draft: false, unclear: 'lasting' };
+     end the hold. A box that shows text of the user's there holds their
+     draft, as in insert mode. */
+  if (verdict.kind === 'blocked' && verdict.blocker === 'insert_unseen') {
+    return vimNormalBox(screen) === 'text' && !ownWordsIn(screen, ownTexts) ? STOP_PROMPT_DRAFT : { kind: 'not_typed', draft: false, unclear: 'lasting' };
+  }
+  if (verdict.kind === 'text' && !claude && codexComposerHolds(screen, CODEX_STOP_COMMAND)) return { ...STOP_PROMPT_DRAFT, ownCommand: true };
   if (verdict.kind !== 'clear' && !ownText) return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
   /* A Codex tab's composer, which read empty, stands for its prompt
      (tray-send.ts, step 4). The callers type only once the writer reads
@@ -428,16 +435,26 @@ const VIM_READ_MS = 100;
 
 /*
  * Presses the key that stops the agent's running turn for a Pause: one Esc,
- * as Stop does. In vim's insert mode Claude Code takes that Esc as vim's own
- * and works on, so a second one follows once the screen shows the mode is
- * left and the turn still runs. The `i` after it brings insert mode back,
- * since the note types only there (typeStopPrompt), and leaves the user the
- * box as it was. A key of the user's in between ends the sequence. Claude
- * Code 2.1.358 took the second Esc 200 ms after the first.
+ * as Stop does. It answers false, with no key pressed, for a Codex tab whose
+ * screen shows no turn running: no agent list says that the turn ended
+ * (usableClaude), and its end can still be on its way to the sidecar. A
+ * screen that can't be read says nothing of the turn, so the key goes.
+ *
+ * In vim's insert mode Claude Code takes that Esc as vim's own and works on,
+ * so a second one follows once the screen shows a box with the mode left and
+ * the turn still running. Vim's `a` after it brings insert mode back, since
+ * the note types only there (typeStopPrompt). Vim's Esc moved the cursor back
+ * one place and `a` moves it forward again, where an `i` would put the user's
+ * next letters before the last one of their text. With no box on the screen,
+ * as when a dialog takes its place, neither key goes. A key of the user's in
+ * between ends the sequence. Claude Code 2.1.358 took the second Esc 200 ms
+ * after the first.
  */
 export async function stopTurnForNote(terminal: PauseKeyTerminal, clock: TypingClock): Promise<boolean | StopKeyReceipt> {
   const read = async () => screenOf(await terminal.screen());
-  const vimInsert = terminal.harness === 'claude_code' && showsVimInsert(await read());
+  const before = await read();
+  if (terminal.harness === 'codex_tab' && readCodexTurn(before) === 'idle') return false;
+  const vimInsert = terminal.harness === 'claude_code' && showsVimInsert(before);
   const first = await terminal.writeKey('escape');
   if (!vimInsert || first === false || first === 'unknown') return first;
   let mark = terminal.inputMark();
@@ -455,9 +472,10 @@ export async function stopTurnForNote(terminal: PauseKeyTerminal, clock: TypingC
     stopped = second;
     mark = terminal.inputMark();
     await clock.sleep(VIM_READ_MS);
+    screen = await read();
     if (terminal.typedSince(mark)) return stopped;
   }
-  await terminal.writeKey('insert');
+  if (vimNormalBox(screen) !== null) await terminal.writeKey('insert');
   return stopped;
 }
 
@@ -491,8 +509,10 @@ export function createAgentStops(deps: StopDependencies) {
   const wrapUpsTyped = new Set<string>();
   const wrapUpsInFlight = new Map<string, Promise<void>>();
   /* The Pause attempts whose stop key went to the agent's terminal, whose note
-     then types after a key of Cowork's own and not of the user's. */
-  const wrapUpsAfterKey = new Set<string>();
+     then types after a key of Cowork's own and not of the user's. The value
+     says whether a key may have reached the agent: false when the terminal
+     refused every one, or none was pressed (stopTurnForNote). */
+  const wrapUpsAfterKey = new Map<string, boolean>();
   /* Those of them whose Codex tab took the command that ends what the stopped
      turn left running (endCodexCommands), which goes in once. */
   const codexCommandsEnded = new Set<string>();
@@ -745,14 +765,16 @@ export function createAgentStops(deps: StopDependencies) {
     const afterKey = wrapUpsAfterKey.has(cmd.attempt_id);
     /* An unclear prompt may hold nothing, so only a box that holds text names the user's draft. */
     const notTyped = (result: PromptNotTyped) => (
-      report(connection, cmd, 'unconfirmed', undefined, result.draft && !result.unclear ? { reason: 'draft' } : {})
+      report(connection, cmd, 'unconfirmed', undefined, result.draft && !result.unclear && !result.ownCommand ? { reason: 'draft' } : {})
     );
-    if (afterKey && !claude && !codexCommandsEnded.has(cmd.attempt_id)) {
+    /* A turn that no key of Cowork's stopped keeps what it runs in the background. */
+    if (wrapUpsAfterKey.get(cmd.attempt_id) && !claude && !codexCommandsEnded.has(cmd.attempt_id)) {
       const ended = await terminal.endCommands();
       if (ended.kind === 'not_typed') { await notTyped(ended); return; }
       /* A command that sits in the composer with no Enter holds the note as
-         the user's own text does, and the next hand-over reads it there. */
-      if (ended.kind === 'typed_not_sent') { await notTyped(STOP_PROMPT_DRAFT); return; }
+         the user's own text does, and the next hand-over reads it there. It
+         is Cowork's own, so no receipt calls it the user's draft. */
+      if (ended.kind === 'typed_not_sent') { await notTyped(STOP_PROMPT_NOT_TYPED); return; }
       codexCommandsEnded.add(cmd.attempt_id);
       if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return; }
     }
@@ -820,10 +842,16 @@ export function createAgentStops(deps: StopDependencies) {
     const final = claude ? await usableClaude(connection, cmd, true) : null;
     if (claude && !final) return;
     if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return; }
-    /* The key log takes the key even when the pty then refuses it. */
-    if (forNote) wrapUpsAfterKey.add(cmd.attempt_id);
+    /* The key log takes the key even when the pty then refuses it, and the
+       note can come before the key's receipt. */
+    const earlierKey = wrapUpsAfterKey.get(cmd.attempt_id) ?? false;
+    if (forNote) wrapUpsAfterKey.set(cmd.attempt_id, true);
     const delivery = await (forNote ? terminal.stopTurn() : terminal.writeKey(cmd.force ? 'interrupt' : 'escape'));
-    if (delivery === false) { await report(connection, cmd, 'unconfirmed'); return; }
+    if (delivery === false) {
+      if (forNote) wrapUpsAfterKey.set(cmd.attempt_id, earlierKey);
+      await report(connection, cmd, 'unconfirmed');
+      return;
+    }
     /* The host may have written the byte before its receipt was lost. Keep the
        authorization bound to this turn and never send another key on that guess. */
     if (delivery === 'unknown') return;

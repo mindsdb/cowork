@@ -39,6 +39,7 @@ import {
   stoppedEntries,
   stoppedEntryIs,
   toolMayAsk,
+  vimNormalBox,
   waitingCalls,
   type ScreenBlocker,
   type ScreenDialog,
@@ -214,6 +215,14 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
     const hidden = { ...insert.screen, rows: insert.screen.rows.map((row) => row.map((run) => ({ ...run, text: run.text.replace('-- INSERT --', '            ') }))) };
     expect(readScreenVerdict(hidden, 'vim')).toEqual({ kind: 'blocked', blocker: 'insert_unseen' });
     expect(readScreenVerdict(hidden, 'unknown')).toEqual({ kind: 'blocked', blocker: 'insert_unseen' });
+  });
+
+  it("says what a box in vim's normal mode holds, and nothing of any other screen", async () => {
+    const box = async (label: string) => vimNormalBox((await fixtureScreen(label)).screen);
+    expect(await box('vim-normal-empty')).toBe('clear');
+    expect(await box('vim-normal-draft')).toBe('text');
+    for (const label of ['vim-insert-empty', 'vim-insert-draft', 'bash-dialog', 'slash-menu', 'shell-mode']) expect(await box(label), label).toBeNull();
+    expect(vimNormalBox(null)).toBeNull();
   });
 
   /* The agents view's box looks like the input box, but its Enter starts a

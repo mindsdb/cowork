@@ -1,12 +1,12 @@
 /*
  * The button an agent's row and its work item's stage row share for Pause and
  * the Stop that takes its place while the agent pauses. It stays one button,
- * so it keeps the focus, also while it is off. It is off while its own request
- * is on its way. A Pause's request can take seconds, and the row reads Pausing
- * before it ends, so the Stop that took its place works meanwhile. A second
- * press meant for Pause must not stop the agent before it wrote its note, so a
- * new Stop ignores presses for a second, and a key held down presses the
- * button once.
+ * so it keeps the focus, also while it is off. Pause is off while either
+ * request is on its way, and Stop while its own is. A Pause's request can take
+ * seconds, and the row reads Pausing before it ends, so the Stop that took its
+ * place works meanwhile. A second press meant for Pause must not stop the agent
+ * before it wrote its note, so a new Stop ignores presses for a second, and a
+ * key held down presses the button once.
  */
 import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from '../../lib/i18n';
@@ -39,6 +39,7 @@ export function PauseStopButton({ button, name, requests, size = 'sm', disabled 
     shown.current = kind;
   }, [kind]);
   const hint = t(kind === 'pause' ? 'row.pauseHint' : 'row.stopHint');
+  const sending = requests.state === 'sending' && (kind === 'pause' || requests.verb === 'stop');
 
   function press() {
     if (button.kind === 'pause') void requests.pause();
@@ -47,7 +48,7 @@ export function PauseStopButton({ button, name, requests, size = 'sm', disabled 
 
   return <>
     <Tooltip content={hint}>
-      <Button size={size} className={className} disabled={disabled || (requests.state === 'sending' && requests.verb === kind)} focusableWhenDisabled
+      <Button size={size} className={className} disabled={disabled || sending} focusableWhenDisabled
         aria-label={t(kind === 'pause' ? 'row.pauseLabel' : 'row.stopLabel', { agent: name })} aria-describedby={hintId}
         onKeyDown={event => { if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault(); }}
         onClick={press}>

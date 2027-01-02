@@ -8005,6 +8005,44 @@ describe('ownership of a writing agent’s folder', () => {
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(h.hosts[0].written).toEqual(['a', 'b', '\x03', '\x1b']);
   });
+
+  /* A Pause's `a` brings vim's insert mode back (stopTurnForNote). It interrupts nothing, so the user's own keys go first. */
+  it("writes no insert key while keys of the user's wait, and keeps them, where a stop key drops them", async () => {
+    const host = new GatedHost(Promise.resolve());
+    const { h, launcher, old } = await heldByBuild({ host: () => host });
+    const stop = launcher.stopTerminal(old)!;
+    const waits = () => {
+      let answer!: () => void;
+      h.client.worktreeAuthority.mockReturnValueOnce(new Promise((done) => { answer = () => done(okCall({ ...holderState(old), authorized: true })); }));
+      return () => answer();
+    };
+    const first = waits();
+    launcher.write(old, 'before', 41);
+    expect(await stop.writeKey('insert')).toBe(false);
+    expect(h.deps.redirects.input).not.toHaveBeenCalled();
+    first();
+    await vi.waitFor(() => expect(host.written).toEqual(['before']));
+    /* A key that comes while the insert key waits behind a write of Cowork's. */
+    let release!: () => void;
+    host.gate = new Promise((done) => { release = done; });
+    const words = launcher.typingTerminal(old)!.write('words');
+    await vi.waitFor(() => expect(host.receipted).toEqual(['words']));
+    const insert = stop.writeKey('insert');
+    const second = waits();
+    launcher.write(old, 'meanwhile', 41);
+    release();
+    await words;
+    expect(await insert).toBe(false);
+    second();
+    await vi.waitFor(() => expect(host.written).toEqual(['before', 'words', 'meanwhile']));
+    expect(await stop.writeKey('insert')).toEqual(HOST_RECEIPT);
+    const third = waits();
+    launcher.write(old, 'dropped', 41);
+    expect(await stop.writeKey('escape')).toEqual(HOST_RECEIPT);
+    third();
+    await new Promise((done) => setTimeout(done, 0));
+    expect(host.written).toEqual(['before', 'words', 'meanwhile', 'a', '\x1b']);
+  });
 });
 
 describe('a Codex tab', () => {

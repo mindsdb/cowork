@@ -138,6 +138,11 @@ export function readCodexComposer(screen: ScreenSnapshot): CodexComposer | null 
   return { glyph: [...texts[top]][0], text, top };
 }
 
+/* Whether the composer holds `command` and nothing else. */
+export function codexComposerHolds(screen: ScreenSnapshot | null, command: string): boolean {
+  return screen !== null && readCodexComposer(screen)?.text === command.trim();
+}
+
 function isGlyphRow(text: string): boolean {
   const chars = [...text];
   return (COMPOSER_GLYPHS.has(chars[0]) || chars[0] === SHELL_GLYPH) && (chars.length === 1 || chars[1] === ' ');

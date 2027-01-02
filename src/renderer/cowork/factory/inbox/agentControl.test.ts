@@ -23,6 +23,7 @@ const CASES: [string, Partial<Row>, AgentWork, AgentChipState, AgentButton | nul
   ['waits on a prompt in its terminal', { state: 'waiting_on_trust', line_code: 'waiting_on_trust', action_code: 'open_terminal' }, 'needs_you', 'needs_you', ANSWER],
   ['stops its turn for a pause', { state: 'stopping', line_code: 'stopping_turn', action_code: 'stop_now' }, 'working', 'pausing', STOP],
   ['writes its note', { state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' }, 'working', 'pausing', STOP],
+  ['wrote its note, and its process ends', { state: 'stopping', line_code: 'stopping_wrap_up', action_code: null }, 'working', 'pausing', null],
   ['pauses once its ask closes', { state: 'needs_you', line_code: 'stop_wrap_up_waits_ask', action_code: 'stop_now' }, 'needs_you', 'needs_you', ANSWER],
   ['pauses once the limit ends, with no action of its own', { state: 'limit_reached', line_code: 'stop_wrap_up_waits_limit' }, 'working', 'pausing', STOP],
   ['pauses once its wait ends', { state: 'waiting_outside', line_code: 'stop_wrap_up_waits_outside', action_code: 'stop_now' }, 'working', 'pausing', STOP],
@@ -101,7 +102,8 @@ describe('the Pause and Stop a menu offers', () => {
 
   it('holds Stop alone for an idle agent, which has no turn to end, and for one that pauses', () => {
     expect(offers({ state: 'idle', line_code: 'idle' })).toEqual([false, true]);
-    expect(offers({ state: 'stopping', line_code: 'stopping_wrap_up' })).toEqual([false, true]);
+    expect(offers({ state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' })).toEqual([false, true]);
+    expect(offers({ state: 'stopping', line_code: 'stopping_wrap_up', action_code: null })).toEqual([false, false]);
     expect(offers({ state: 'waiting_outside', line_code: 'stop_wrap_up_waits_outside' })).toEqual([false, true]);
   });
 

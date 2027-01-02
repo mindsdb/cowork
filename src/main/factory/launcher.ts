@@ -837,7 +837,7 @@ const HELD_INPUT_LIMIT = 1_000;
 /* Keys that stop the agent: they reach a tab that isn't frozen at once, and
    drop the keys held before them. */
 const INTERRUPT_KEYS: ReadonlySet<string> = new Set(['\x03', '\x1b']);
-const STOP_KEYS: Readonly<Record<StopKey, string>> = { escape: '\x1b', interrupt: '\x03', insert: 'i' };
+const STOP_KEYS: Readonly<Record<StopKey, string>> = { escape: '\x1b', interrupt: '\x03', insert: 'a' };
 const HOLDER_BUSY: WorktreeCallRefused = { kind: 'refused', status: 409, error: 'holder_changed', detail: null };
 
 interface HostedTab {
@@ -4320,7 +4320,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           return typing ? endCodexCommands(typing, TYPING_CLOCK) : Promise.resolve(STOP_PROMPT_NOT_TYPED);
         },
         writeKey(key) {
-          if (!current()) return false;
+          /* Vim's `a` interrupts nothing, so it drops no keys of the user's,
+             and it doesn't go ahead of the ones that wait. */
+          const takes = () => current() && (key !== 'insert' || tab.pendingInput === undefined);
+          if (!takes()) return false;
           tab.pendingInput = undefined;
           const data = STOP_KEYS[key];
           /* The counter takes the key now, so a send's typing stops before its
@@ -4336,7 +4339,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           });
           void deps.redirects.input(sessionId, data, { typedByCowork: true, asKey: true, keyScreen });
           const written = writeInTurn(tab, async () => {
-            if (!current()) return false;
+            if (!takes()) return false;
             tab.pendingInput = undefined;
             readKeyScreen(host.readScreen().then(screenOf));
             return host.writeWithReceipt(data);

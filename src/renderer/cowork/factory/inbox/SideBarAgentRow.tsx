@@ -61,10 +61,11 @@ export function SideBarAgentRow({ row, now, current, inbox, projectName }: {
 
 export function SessionLine({ agent, now, current }: { agent: InboxAgent; now: number; current: boolean }) {
   const { t, i18n } = useTranslation('factoryInbox');
+  const chip = agentChip(agent, 'working');
   return <button type="button" className="nav-item factory-sidebar__item factory-sidebar__session" aria-current={current ? 'page' : undefined}
     onClick={() => openFactoryAgentPage(agent.session_id)}>
     <span className="factory-sidebar__elbow" aria-hidden="true" />
-    <StateDot state={agentDot(agentChip(agent, 'working'))} />
+    <StateDot state={agentDot(chip)} label={chip === 'pausing' ? t(agentChipKey(chip)) : undefined} />
     <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{agentTitle(t, agent)}</span>
     <PartTime kind="running" value={duration(t, agent.state_since, now)} title={dateTitle(agent.state_since, i18n.language)} />
   </button>;

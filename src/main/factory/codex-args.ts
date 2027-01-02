@@ -511,8 +511,8 @@ export function codexPermissionsCommand(setting: CodexSetting | CodexOwnProfileS
 /* The command that ends every command a running Codex 0.180.0 still runs in
    the background. Esc ends its turn and leaves those running, and a Pause
    stops them too, so Cowork types this after a Pause's Esc (agent-stop.ts's
-   endCodexCommands). The space at its end closes the command list, as in
-   codexPermissionsCommand. */
+   endCodexCommands), as the stop-120x40 screen fixture records. The space at
+   its end closes the command list, as in codexPermissionsCommand. */
 export const CODEX_STOP_COMMAND = '/stop ';
 
 /* The `-c` value that names the session's folder to Cowork's MCP server.

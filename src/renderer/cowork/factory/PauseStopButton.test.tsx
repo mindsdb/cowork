@@ -90,6 +90,16 @@ describe('PauseStopButton', () => {
     expect(button).toHaveAttribute('aria-disabled', 'true');
   });
 
+  /* A row can offer Pause again before its Stop's request ends. */
+  it("is off as Pause while the Stop's request is still on its way, and sends nothing", () => {
+    const requests = requestsOf('sending', 'stop');
+    render(buttonOf(PAUSE, requests));
+    const button = screen.getByRole('button', { name: 'Pause Build' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
+    expect(requests.pause).not.toHaveBeenCalled();
+  });
+
   it("keeps the Stop's own state when the Pause's request ends after it began", async () => {
     let endPause!: (accepted: boolean) => void;
     let endStop!: (accepted: boolean) => void;

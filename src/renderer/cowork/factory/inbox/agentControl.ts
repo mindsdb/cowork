@@ -79,6 +79,13 @@ function pausing(agent: StopFields): boolean {
   return (agent.state === 'stopping' && agent.line_code !== 'stopping_now') || lineIn(agent, PAUSE_LINES);
 }
 
+/* Whether a pause wrote its note and Cowork ends the coordinator's process
+   now: the sidecar keeps the pause's line and offers no action, since no turn
+   is left that a Stop could end. */
+function endsItsProcess(agent: StopFields): boolean {
+  return agent.state === 'stopping' && agent.line_code === 'stopping_wrap_up' && agent.action_code === null;
+}
+
 /* The word an agent's chip reads, where `work` is what it reads otherwise
    (agentWork, or the coordinator's coordinatorWork), and the word its stage
    reads, where `work` is the stage's own state (stageState). An agent that
@@ -119,6 +126,7 @@ export function stopOptions(agent: Pick<InboxAgent, 'action_code'>): StopNowOpti
 /* Whether the agent's menu offers Stop: any state the sidecar takes one in,
    a pause under way, and a Stop whose line offers another. */
 export function offersStop(agent: StopFields): boolean {
+  if (endsItsProcess(agent)) return false;
   if (pausing(agent) || agent.action_code === 'force_stop' || agent.action_code === 'stop_now') return true;
   return agent.state !== null && STOP_STATES.has(agent.state) && !lineIn(agent, STOP_UNDER_WAY_LINES);
 }
@@ -152,6 +160,7 @@ export type AgentButton =
 export function agentButton(agent: StopFields, work: AgentWork): AgentButton | null {
   const chip = agentChip(agent, work);
   if (chip === 'needs_you') return { kind: 'answer' };
+  if (endsItsProcess(agent)) return null;
   if (chip === 'pausing' || agent.action_code === 'force_stop' || agent.action_code === 'stop_now') {
     return { kind: 'stop', options: stopOptions(agent) };
   }

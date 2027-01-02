@@ -1637,6 +1637,16 @@ export function showsVimInsert(screen: ScreenSnapshot | null): boolean {
   return area?.below.some((row) => row.includes(VIM_INSERT)) ?? false;
 }
 
+/* What the input box holds while vim's insert mode doesn't show under it,
+   as in normal mode: nothing (`clear`) or `text`, or null when no such box
+   shows or something else blocks it. */
+export function vimNormalBox(screen: ScreenSnapshot | null): 'clear' | 'text' | null {
+  const inVim = readScreenVerdict(screen, 'vim');
+  if (inVim.kind !== 'blocked' || inVim.blocker !== 'insert_unseen') return null;
+  const box = readScreenVerdict(screen, 'normal').kind;
+  return box === 'blocked' ? null : box;
+}
+
 /* Claude Code's running-turn status row among the rows over the box, from
    the box up to the transcript's latest entry, or null when none shows. */
 function runningRowOf(above: readonly string[]): string | null {
