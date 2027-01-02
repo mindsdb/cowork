@@ -8065,6 +8065,23 @@ describe('a queued Start', () => {
     expect(h.client.goCheck).not.toHaveBeenCalled();
   });
 
+  it('records no go for a service that was canceled before it, and launches none canceled while its go was out', async () => {
+    const service: LaunchOptions = { expectedOpenedSeq: 7, engineWorkItemId: project };
+    const before = queued();
+    before.abort.abort();
+    expect(await before.launcher.launchQueued('ask_1', service, before.launch)).toEqual({ ok: false, refusal: { code: 'go_unanswered' } });
+    expect(before.launch.go).toBe('before');
+    expect(before.answer).not.toHaveBeenCalled();
+    const during = queued();
+    during.answer.mockImplementation(async () => {
+      during.abort.abort();
+      return { kind: 'recorded' };
+    });
+    expect(await during.launcher.launchQueued('ask_1', service, during.launch)).toEqual({ ok: false, refusal: { code: 'go_unanswered' } });
+    expect(during.h.deps.prepareWorktrees).not.toHaveBeenCalled();
+    expect(during.h.client.engineOpening).not.toHaveBeenCalled();
+  });
+
   it('stops waiting for a slow branch fetch once it was canceled, and asks no go check', async () => {
     const { h, launcher, launch, abort } = queued();
     vi.mocked(h.deps.branch.create).mockImplementation((_target, _askId, _maySend, _approval, signal) => new Promise((resolve) => {

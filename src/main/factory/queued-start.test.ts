@@ -46,11 +46,12 @@ function setup(listed: QueuedStarts, launch: Launch = async (_askId, _options, q
   const runningStarts = vi.fn((): readonly string[] => []);
   const options = vi.fn((listedRow: ReadyQueuedStart): LaunchOptions | null => queuedLaunchOptions(listedRow));
   const pushed: QueuedStartChange[] = [];
+  const servesMarker = vi.fn(async () => state.marker);
   const starter = createQueuedStarter({
-    client, servesMarker: async () => state.marker, launcher: { launchQueued, runningStarts }, scope: () => state.scope, options,
+    client, servesMarker, launcher: { launchQueued, runningStarts }, scope: () => state.scope, options,
     push: (change) => { pushed.push(change); },
   });
-  return { state, client, launchQueued, runningStarts, options, pushed, starter };
+  return { state, client, launchQueued, runningStarts, options, pushed, servesMarker, starter };
 }
 
 /* Lets every step that waits on no timer run. */
@@ -245,6 +246,17 @@ describe('the queued Starts', () => {
     expect(t.launchQueued).not.toHaveBeenCalled();
   });
 
+  it('stops its reads once a sidecar without the marker answers', async () => {
+    const t = setup({ ready: [], waiting: 1 });
+    await t.starter.ready();
+    t.state.marker = 'not_served';
+    await vi.advanceTimersByTimeAsync(QUEUED_START_RETRY_MS);
+    expect(t.servesMarker).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(QUEUED_START_RETRY_MS * 3);
+    expect(t.servesMarker).toHaveBeenCalledTimes(2);
+    expect(t.client.list).toHaveBeenCalledOnce();
+  });
+
   it('asks for nothing with no account signed in', async () => {
     const t = setup({ ready: [row()], waiting: 1 });
     t.state.scope = null;
@@ -263,10 +275,23 @@ describe('the queued Starts', () => {
     await first;
     await t.starter.ready();
     await vi.advanceTimersByTimeAsync(QUEUED_START_RETRY_MS * 3);
+    expect(t.servesMarker).toHaveBeenCalledOnce();
     expect(t.client.list).toHaveBeenCalledOnce();
     expect(t.launchQueued).not.toHaveBeenCalled();
     await t.starter.start();
     expect(t.launchQueued).toHaveBeenCalledOnce();
+  });
+
+  it('starts nothing from a list another account was signed in for', async () => {
+    const t = setup({ ready: [row()], waiting: 1 });
+    t.client.list.mockImplementationOnce(async () => {
+      t.state.scope = null;
+      return { ready: [row()], waiting: 1 };
+    });
+    await t.starter.ready();
+    await vi.advanceTimersByTimeAsync(QUEUED_START_RETRY_MS * 3);
+    expect(t.client.list).toHaveBeenCalledOnce();
+    expect(t.launchQueued).not.toHaveBeenCalled();
   });
 
   it('posts no hold and pushes no end once the account changed', async () => {
@@ -307,6 +332,17 @@ describe('Cancel of a queued Start', () => {
     expect(t.client.cancel).toHaveBeenCalledExactlyOnceWith('ask_1', QUEUED_AT);
     await vi.advanceTimersByTimeAsync(QUEUED_START_RETRY_MS * 2);
     expect(t.launchQueued).toHaveBeenCalledOnce();
+    expect(t.client.hold).not.toHaveBeenCalled();
+    expect(t.pushed.at(-1)).toEqual({ askId: 'ask_1', phase: 'ended', refusal: null });
+  });
+
+  it('posts no hold for a canceled launch whose checks then refuse it', async () => {
+    let finish!: (result: LaunchResult) => void;
+    const t = setup({ ready: [row()], waiting: 0 }, () => new Promise((resolve) => { finish = resolve; }));
+    await t.starter.ready();
+    expect(await t.starter.cancel('ask_1', QUEUED_AT)).toEqual({ ok: true });
+    finish(refused({ code: 'checks', checks: [WARNING] }));
+    await settled();
     expect(t.client.hold).not.toHaveBeenCalled();
     expect(t.pushed.at(-1)).toEqual({ askId: 'ask_1', phase: 'ended', refusal: null });
   });

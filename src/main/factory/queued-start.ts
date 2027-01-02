@@ -2,7 +2,7 @@
  * Starts the agent of each queued Start once its folder is free, with no page
  * behind it, so a window that reloads changes nothing. The sidecar keeps the
  * user's click on the open ask and lists it as ready while the folder is free
- * (ready_starts in cowork-server's cowork/factory/queued_starts.py). Each
+ * (read_queued_starts in cowork-server's cowork/factory/queued_starts.py). Each
  * launch sends that click back with its `queued_at`, and the sidecar records
  * the go only while the queue stands and the folder is free, so one click
  * starts one agent. A refusal from before the go becomes the queue's hold,
