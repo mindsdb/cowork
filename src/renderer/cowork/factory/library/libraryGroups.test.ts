@@ -8,7 +8,7 @@ const WORK_ITEM = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
    seconds after the first. */
 function page(index: number, workItemId: string | null): PageSummary {
   return {
-    page_id: 'pg_' + String(index).padStart(32, '0'), project_id: 'auth', project_name: 'Auth', kind: 'note',
+    page_id: 'pg_' + String(index).padStart(32, '0'), project_id: 'auth', project_name: 'Auth', kind: 'user_story',
     title: 'Note ' + index, path: 'notes/note-' + index + '.md', work_item_id: workItemId,
     work_item_title: workItemId ? 'Fix login' : null, writer_session_id: null, writer_flow_agent: null,
     read_at: '2026-12-03T12:00:00Z', asked: null, head_version: 1,

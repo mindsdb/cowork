@@ -467,7 +467,7 @@
     "rightHalf": "Gli agenti, i risultati e i dettagli",
     "waits": "Ciò che ha bisogno di te",
     "findingsFailed": "Impossibile caricare i risultati di questo elemento di lavoro.",
-    "descriptionFailed": "Impossibile caricare la cronologia della descrizione.",
+    "descriptionFailed": "Impossibile caricare la cronologia della user story.",
     "loadError": "Impossibile caricare questo elemento di lavoro.",
     "activityFailed": "Impossibile caricare l’attività di questo elemento di lavoro.",
     "detailsSummary": "ID, fonti, repository, parti",
@@ -475,7 +475,7 @@
       "todo": "Da fare"
     },
     "cards": {
-      "description": "Descrizione",
+      "description": "User story",
       "findings": "Risultati",
       "properties": "Proprietà",
       "stages": "Fasi",
@@ -524,7 +524,7 @@
         "agents": "Agenti",
         "findings": "Risultati",
         "comments": "Commenti",
-        "description": "Descrizione"
+        "description": "User story"
       },
       "today": "Oggi",
       "empty": "Ancora niente qui.",
@@ -540,9 +540,9 @@
       "youPausedAnAgent": "Hai messo in pausa un agente",
       "endedWithoutHandoff": "{agent} ha terminato senza passare il lavoro",
       "wrote": "{agent} ha scritto {title}",
-      "description": "{agent} ha aggiunto una nota alla descrizione",
+      "description": "{agent} ha aggiornato la user story",
       "commented": "Hai commentato {title}",
-      "commentedOnDescription": "Hai commentato la descrizione",
+      "commentedOnDescription": "Hai commentato la user story",
       "commentedOnPage": "Hai commentato una pagina",
       "youCommented": "Hai commentato",
       "created": "Hai creato l’elemento di lavoro",
@@ -562,7 +562,7 @@
       }
     },
     "description": {
-      "none": "Ancora nessuna descrizione."
+      "none": "Ancora nessuna user story."
     },
     "controls": {
       "notOpen": "Questo elemento di lavoro non è in corso.",
@@ -655,7 +655,9 @@
         "start_work": "Pianificazione legge l’elemento di lavoro e prepara un piano per il tuo benestare.",
         "pr_review": "Revisione PR legge la pull request e prepara una revisione per il tuo benestare.",
         "review": "Revisione legge la tua pull request e prepara un piano di correzioni per il tuo benestare."
-      }
+      },
+      "notes": "Note del coordinatore",
+      "notesReading": "Questa è l’interpretazione del coordinatore, non le tue parole."
     },
     "planLine": {
       "approved": "{agent} non ha ancora ricevuto la tua approvazione del suo piano.",

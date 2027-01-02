@@ -171,6 +171,8 @@
       "postReview": "Publicar revisão"
     },
     "signOffStarts": "Validar {agent} e iniciar {next}",
+    "replacesEdit": "A história de usuário mudou enquanto {agent} trabalhava. Ao validar, você a substitui pelo plano, e essa versão continua em Versões.",
+    "storyUnsaved": "Sua edição da história de usuário não está salva, então o Cowork não enviou nada. Abra a história de usuário para ver o motivo e tente novamente.",
     "nextPicks": "Escolhas de {agent}: {picks}",
     "nextPicksTitle": "Escolhas de {agent}",
     "stopHere": {
@@ -428,11 +430,16 @@
         "update": "Atualizar o ticket"
       },
       "edit": "Editar o rascunho",
-      "agentDraft": "Usar o rascunho do agente",
+      "storyText": "Usar o texto da história de usuário",
+      "keepMine": "Manter meu texto",
+      "behind": "A história de usuário mudou enquanto você editava, e seu texto não tem essa mudança. Escolha o texto do ticket.",
       "title": "Título",
       "titleLimit": "Use no máximo {limit, number} caracteres no título.",
       "description": "Descrição",
       "descriptionLimit": "Use no máximo {limit, number} caracteres na descrição.",
+      "savesToStory": "O que você editar na descrição é salvo na história de usuário.",
+      "replacesStory": "O que você editar na descrição substitui toda a história de usuário.",
+      "storyEmpty": "A história de usuário está vazia. Adicione o texto aqui ou na página do item de trabalho.",
       "status": "Status",
       "relation": "Relação",
       "relations": {
@@ -451,6 +458,7 @@
       "waits": "O ticket ficará visível para outras pessoas no Linear, por isso a criação precisa de você também no modo automático.",
       "refusals": {
         "linear_changed": "Este cartão está desatualizado. Escolha “Agora não” e depois peça ao agente para mostrá-lo novamente.",
+        "ticket_changed": "Este cartão estava desatualizado, então nenhum ticket foi criado. Se a história de usuário mudou, o cartão já mostra o novo texto: confira-o e tente novamente. Se nada mudou no cartão, escolha “Agora não” e depois peça ao agente para mostrá-lo novamente.",
         "linear_text_refused": "O Cowork não pode enviar este texto ao Linear. Encurte-o ou remova tudo o que pareça uma senha ou uma chave de acesso e tente novamente."
       }
     },
@@ -632,12 +640,12 @@
       "fileRefused": "O Cowork não consegue gravar no arquivo deste resultado. Abra o resultado para verificá-lo."
     },
     "draftRefusals": {
-      "page_file_not_text": "O arquivo da descrição deste item de trabalho não é um texto UTF-8 válido, então Aprovar não consegue adicionar o rascunho a ela. Corrija ou substitua o arquivo e aprove novamente.",
-      "page_file_link": "O arquivo da descrição deste item de trabalho é um link simbólico, então Aprovar não consegue adicionar o rascunho a ela. Substitua o link pelo arquivo e aprove novamente.",
-      "page_file_too_large": "O arquivo da descrição deste item de trabalho tem mais de {limit} MB, então Aprovar não consegue adicionar o rascunho a ela. Encurte a descrição e aprove novamente.",
-      "invalid_argument": "Com o rascunho, a descrição deste item de trabalho passaria de {limit} MB, então Aprovar não consegue adicionar o rascunho a ela. Encurte a descrição e aprove novamente, ou devolva o rascunho para receber uma versão mais curta.",
-      "page_file_unreadable": "O Cowork não consegue ler o arquivo da descrição deste item de trabalho, então Aprovar não consegue adicionar o rascunho a ela. Corrija as permissões do arquivo ou substitua-o e aprove novamente.",
-      "not_found": "Este item de trabalho não tem uma página de descrição, então Aprovar não consegue adicionar o rascunho. Copie o rascunho e comece um novo item de trabalho com ele."
+      "page_file_not_text": "O arquivo da história de usuário não é um texto UTF-8 válido, então o Cowork não consegue salvar este texto nele. Corrija ou substitua o arquivo e tente novamente.",
+      "page_file_link": "O arquivo da história de usuário é um link simbólico, então o Cowork não consegue salvar este texto nele. Substitua o link pelo arquivo e tente novamente.",
+      "page_file_too_large": "O arquivo da história de usuário tem mais de {limit} MB, então o Cowork não consegue salvar este texto nele. Encurte a história de usuário e tente novamente.",
+      "invalid_argument": "Com este texto, a história de usuário passaria de {limit} MB, então o Cowork não consegue salvá-lo. Encurte o texto, ou devolva o plano para receber uma versão mais curta, e tente novamente.",
+      "page_file_unreadable": "O Cowork não consegue ler o arquivo da história de usuário, então não consegue salvar este texto nele. Corrija as permissões do arquivo ou substitua-o e tente novamente.",
+      "not_found": "Este item de trabalho não tem uma história de usuário, então o Cowork não consegue salvar este texto. Copie o texto e comece um novo item de trabalho com ele."
     },
     "anton": {
       "asks": "Anton pergunta: {question}",
@@ -1486,6 +1494,9 @@
     },
     "kind": {
       "label": "Tipo: {name}"
+    },
+    "mode": {
+      "label": "Modo: {name}"
     },
     "effort": {
       "label": "Esforço: {level}, {filled} de {total}",
