@@ -9,13 +9,12 @@ import { useTranslation } from '../../../lib/i18n';
 import { agentTitle, dollars } from '../agents/agentsLabels';
 import { PartTime, StateDot } from '../parts';
 import { clockTime, hoursAndMinutes, partsCountWords, stepWords, type Translate } from './inboxLabels';
-import { agentChip, agentDot, type AgentChipState } from './agentControl';
-import { workWordKey } from './stageState';
+import { agentChip, agentChipKey, agentDot, type AgentChipState } from './agentControl';
 import type { CostRow, CostSummary, StageCardRow } from './workItemView';
 
 /* "Done", "Not started", or the current stage's step and state, as in "Code ·
-   Needs you". While a split's parts run, their count takes the state's place:
-   "Code · 1 of 2 parts done". */
+   Needs you" or "Code · Pausing". While a split's parts run, their count takes
+   the state's place: "Code · 1 of 2 parts done". */
 export function StagesCard({ rows }: { rows: StageCardRow[] }) {
   const { t } = useTranslation('factoryInbox');
   if (!rows.length) return <p className="factory-wi-empty">{t('workItemPage.stages.none')}</p>;
@@ -25,7 +24,7 @@ export function StagesCard({ rows }: { rows: StageCardRow[] }) {
       <span>{t('agents.' + row.agent)}</span>
       <span className="factory-wi-step__state">{[
         row.step && (row.label ?? t('steps.' + row.step, { defaultValue: stepWords(row.step) })),
-        row.parts ? partsCountWords(t, row.parts) : t(workWordKey(row.state)),
+        row.parts ? partsCountWords(t, row.parts) : t(agentChipKey(row.pause ?? row.state)),
       ].filter(Boolean).join(' · ')}</span>
     </li>)}
   </ul>;

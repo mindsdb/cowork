@@ -107,6 +107,18 @@ describe('the rows', () => {
     expect(inbox.showNotification).toHaveBeenCalledWith({ kind: 'coordinator', projectId: 'p1', section: 'chat' });
   });
 
+  it.each([
+    ['Working', 'working', { state: 'working' as const }],
+    ['Pausing', 'pausing', { state: 'stopping' as const, line_code: 'stopping_turn' as const }],
+  ])("reads %s on a coordinator's row and draws that dot, and on a session's line", (word, dot, fields) => {
+    const coordinator = agent('coord', null, { flow_agent: 'coordinator', group: 'working', project_id: 'p1', ...fields });
+    const [row] = sideBarAgents(store([coordinator]), []);
+    const { container } = render(<><SideBarAgentRow row={row} now={NOW} current={false} inbox={inbox} projectName={() => 'general'} />
+      <SessionLine agent={sessionOf('build', ID, [1], { group: 'working', ...fields })} now={NOW} current={false} /></>);
+    expect(container.querySelector('.factory-progress-label')).toHaveTextContent(new RegExp(`^${word}$`));
+    expect([...container.querySelectorAll('.factory-dot')].map(mark => mark.getAttribute('data-state'))).toEqual([dot, dot]);
+  });
+
   it('draws a working session as one line', () => {
     render(<SessionLine agent={sessionOf('build', ID, [1])} now={NOW} current />);
     expect(screen.getByRole('button', { current: 'page' })).toHaveTextContent('Session 1');

@@ -4,12 +4,13 @@
  * count. The side bar's groups and Work items draw the same line. A side bar
  * row that waits on the user passes what it waits for, which takes the
  * step's place; the step then moves into the bar's tooltip. One whose agent
- * pauses or paused passes that word, which takes the step's place in the
- * label: "Build · Pausing".
+ * pauses or paused passes that, and its word takes the step's place in the
+ * label, "Build · Pausing", and the state's in the tooltip.
  */
 import type { ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import './progress.css';
+import { agentChipKey, type PauseWord } from './agentControl';
 import { barLabel, progressLabel, type Translate } from './inboxLabels';
 import type { InboxEntry } from './inboxModel';
 
@@ -24,12 +25,12 @@ export interface WaitLine {
   text: string;
 }
 
-export function ProgressLine({ entry, wait, word = null }: { entry: InboxEntry; wait?: WaitLine | null; word?: string | null }) {
+export function ProgressLine({ entry, wait, pause = null }: { entry: InboxEntry; wait?: WaitLine | null; pause?: PauseWord | null }) {
   const { t } = useTranslation('factoryInbox');
   if (!showsProgress(t, entry) && !wait) return null;
   const { segments } = entry.progress;
-  const label = progressLabel(t, entry, word);
-  const states = segments.length > 0 ? barLabel(t, segments) : null;
+  const label = progressLabel(t, entry, pause && t(agentChipKey(pause)));
+  const states = segments.length > 0 ? barLabel(t, entry.progress, pause) : null;
   /* With the wait line in the step's place, the bar names the agent and step on hover, and says it to a screen reader. */
   const bar = states && wait && label ? t('progress.barWithStep', { step: label, states }) : states;
   /* With no bar to hover, as on a step outside its kind, the wait line's tooltip names the step before what the row

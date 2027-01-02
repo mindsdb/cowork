@@ -356,6 +356,8 @@
       "done": "{agent} completato",
       "needs_you": "{agent} ha bisogno di te",
       "working": "{agent} al lavoro",
+      "pausing": "{agent} va in pausa",
+      "paused": "{agent} in pausa",
       "stopped": "{agent} arrestato",
       "sent_back": "{agent} rimandato",
       "not_started": "{agent} dopo"

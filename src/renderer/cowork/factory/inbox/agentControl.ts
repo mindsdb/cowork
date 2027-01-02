@@ -28,7 +28,7 @@ import { INACTIVE_SESSION_STATES, type InboxAgent, type LineCode } from './inbox
 import { workDot, workWordKey, type AgentWork, type StageState } from './stageState';
 import type { DotState } from '../parts/StateDot';
 
-type PauseWord = 'pausing' | 'paused';
+export type PauseWord = 'pausing' | 'paused';
 export type AgentChipState = AgentWork | PauseWord;
 export type StageChipState = StageState | PauseWord;
 

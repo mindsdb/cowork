@@ -187,6 +187,7 @@ describe('the progress line', () => {
       await frame(next, 'session.state');
       await waitFor(() => expect(line(sideBarRow(id)).label).toBe('Build · ' + word));
       expect(dot()).toBe(mark);
+      expect(line(sideBarRow(id)).bar).toBe(`Plan done, Build ${word.toLowerCase()}, Review next`);
       expect(line(workItemsRow(id)).label).toBe('Build · Code');
     }
   });

@@ -40,7 +40,6 @@ import { NewDot, NewLineText, useNewLineText } from './NewMark';
 import { workWordKey } from './stageState';
 import { addedByCoordinator, CoordinatorTimeMark } from './CoordinatorMark';
 import { pauseOf, sideBarAgents, workingSessions } from './sideBarAgents';
-import { agentChipKey } from './agentControl';
 import { SessionLine, SideBarAgentRow, sideBarAgentStop } from './SideBarAgentRow';
 
 /* A row's dot: amber while it waits on the user, cyan while an agent runs, dim while idle. A to-do has no agent, so no
@@ -125,7 +124,7 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, key
             : retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span>
               /* A Draft to-do runs no agent yet, so its line names the one its Start starts. */
               : isDraftTodo(entry.item) ? <span className="factory-progress-label">{t('agents.' + firstAgentFor(openingKind(entry.item)))}</span>
-                : <ProgressLine entry={entry} wait={wait} word={pause && t(agentChipKey(pause))} />}
+                : <ProgressLine entry={entry} wait={wait} pause={pause} />}
           {time && <span className="ml-auto inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap">
             {addedByCoordinator(entry.item) && <CoordinatorTimeMark />}
             {'kind' in time ? <PartTime kind={time.kind} value={time.value} title={time.title} /> : <span className="factory-time" title={time.title}>{time.words}</span>}

@@ -14,7 +14,8 @@ import type { PartTimeKind } from '../parts/PartTime';
 import { host } from '../../../platform/host';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { InboxEntry, NewLine } from './inboxModel';
-import type { PartsCount, ProgressSegment } from './progress';
+import type { PauseWord } from './agentControl';
+import type { PartsCount } from './progress';
 
 export type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
@@ -191,9 +192,12 @@ export function progressLabel(t: Translate, entry: InboxEntry, word: string | nu
 }
 
 /* The bar's name for screen readers and its tooltip, in the shared states'
-   words: "Plan done, Build needs you, Review next". */
-export function barLabel(t: Translate, segments: readonly ProgressSegment[]): string {
-  return formatList(segments.map(segment => t('progress.segment.' + segment.state, { agent: t('agents.' + segment.agent) })));
+   words: "Plan done, Build needs you, Review next". While the current agent
+   pauses or paused, its segment says so: "Plan done, Build pausing". */
+export function barLabel(t: Translate, { segments, agent }: Pick<InboxEntry['progress'], 'segments' | 'agent'>, pause: PauseWord | null = null): string {
+  return formatList(segments.map(segment => (
+    t('progress.segment.' + (segment.agent === agent && pause ? pause : segment.state), { agent: t('agents.' + segment.agent) })
+  )));
 }
 
 /* A work item's time in words, as its page shows it: "waiting 2 min" on an
