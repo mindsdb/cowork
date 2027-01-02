@@ -40,6 +40,18 @@ export type WebSources = {
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
+/** Text without its HTML tags. Removing one tag can join the text around it
+ *  into another (`<<b>script>`), so it repeats until no tag is left. */
+function stripTags(value: string): string {
+  let out = value;
+  let previous: string;
+  do {
+    previous = out;
+    out = out.replace(/<\/?[a-z][^>]*>/gi, '');
+  } while (out !== previous);
+  return out;
+}
+
 /**
  * A quote or title as plain text: a page's snippet can carry its markdown
  * (`## Heading`, `**bold**`, `[link](url)`, list markers, code ticks). The
@@ -51,8 +63,8 @@ export function plainText(value: unknown): string {
   if (!out) return '';
   out = out
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1') // images → alt text
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // links → their text
-    .replace(/<\/?[a-z][^>]*>/gi, '') // stray HTML tags
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1'); // links → their text
+  out = stripTags(out)
     .replace(/^[ \t]*#{1,6}[ \t]+/gm, '') // headings
     .replace(/^[ \t]*>[ \t]?/gm, '') // block quotes
     .replace(/^[ \t]*(?:[-*+•]|\d+[.)])[ \t]+/gm, '') // list markers
