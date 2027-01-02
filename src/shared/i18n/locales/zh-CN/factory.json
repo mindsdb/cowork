@@ -1500,6 +1500,9 @@
     "kind": {
       "label": "类型：{name}"
     },
+    "mode": {
+      "label": "模式：{name}"
+    },
     "effort": {
       "label": "推理强度：{level}，{filled}/{total}",
       "labelCodex": "推理强度：{level}，{filled}/{total}，Codex"

@@ -1500,6 +1500,9 @@
     "kind": {
       "label": "Tipo: {name}"
     },
+    "mode": {
+      "label": "Modo: {name}"
+    },
     "effort": {
       "label": "Esfuerzo: {level}, {filled} de {total}",
       "labelCodex": "Esfuerzo: {level}, {filled} de {total}, Codex"
