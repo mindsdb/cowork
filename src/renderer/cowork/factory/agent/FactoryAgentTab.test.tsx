@@ -146,6 +146,7 @@ import type { FactoryAsk } from '../asks/types';
 import { currentLocale } from '../../../lib/i18n';
 import { clockTime } from '../inbox/inboxLabels';
 import { agent, ask, DRAFT_PR_GRANT, draftPrAsk, keptAsk, minutesAgo, NOW, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
+import { sessionOf } from '../subSessions/sessionFixtures';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
@@ -318,7 +319,7 @@ describe('an agent in the workspace', () => {
 
   it.each([
     ['claude_code', 'Start build'],
-    ['codex_tab', 'View ticket draft'],
+    ['codex_tab', 'Sign off and view ticket draft'],
   ] as const)('shows the whole Plan draft once in %s Chat and keeps its hand-off action %s', async (harness, action) => {
     const plan: HostedAgentInfo = { ...AGENT, flowAgent: 'start_work', harness };
     launch.agents.mockResolvedValue([plan]);
@@ -327,7 +328,7 @@ describe('an agent in the workspace', () => {
     const draft = ask('draft', { ...subject, kind: 'sign_off', opened_seq: 7,
       summary: '# Retry sync\n\n## Acceptance criteria\n\n- Resume the import',
       handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false,
-        then: { next_agent: action === 'Start build' ? 'build' : null, goes_on: action === 'View ticket draft' ? 'linear_ticket' : null,
+        then: { next_agent: action === 'Start build' ? 'build' : null, goes_on: action === 'Sign off and view ticket draft' ? 'linear_ticket' : null,
           next_pick: null, send_back_to: 'start_work' } } });
     const approval = ask('approval', { ...subject, kind: 'plan_review', opened_seq: 6,
       handoff: { kind: 'plan', flow_agent: 'start_work', report_written: false }, summary: 'Confirm the plan.' });
@@ -413,11 +414,11 @@ describe('an agent in the workspace', () => {
     const inbox = { ...inboxWith(snapshot({ work_items: [work], sessions: [{ ...agentRow, flow_agent: 'start_work' }] })), asks: [draft], answer };
     render(<FactoryAgentTab {...props} inbox={inbox} receipt={plan} section="chat" />);
     const chat = within(await screen.findByTestId('hosted-chat'));
-    await userEvent.click(await chat.findByRole('button', { name: 'View ticket draft' }));
+    await userEvent.click(await chat.findByRole('button', { name: 'Sign off and view ticket draft' }));
     const body = { decision: 'sign_off', opened_seq: 7 };
     expect(answer).toHaveBeenCalledExactlyOnceWith('draft', body);
     await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
-    expect(screen.getByRole('button', { name: 'View ticket draft' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Sign off and view ticket draft' })).toBeDisabled();
     await act(async () => fail(new Error('disconnected')));
     const retry = await screen.findByRole('button', { name: 'Retry' });
     await userEvent.click(retry);
@@ -745,6 +746,15 @@ describe('an agent in the workspace', () => {
     view.unmount();
     expect(launch.setVisible.mock.calls).toEqual([[AGENT.sessionId, true], [AGENT.sessionId, false]]);
     expect(launch.endAgent).not.toHaveBeenCalled();
+  });
+
+  it("counts an agent outside its kind's flow among the work item's agents, without the sessions started from them", () => {
+    const started = sessionOf(AGENT.sessionId, item.id, [1]);
+    const debug = { ...agentRow, session_id: 'debug-12', flow_agent: 'debug' as const };
+    const inbox = inboxWith(snapshot({ sessions: [agentRow, started, debug],
+      work_items: [{ ...item, session_ids: [AGENT.sessionId, started.session_id, debug.session_id] }] }));
+    render(<FactoryAgentTab {...props} sessionId="debug-12" inbox={inbox} receipt={{ ...AGENT, sessionId: 'debug-12', flowAgent: 'debug' }} />);
+    expect(screen.getByText('Agent 2 of 2')).toBeVisible();
   });
 
   it("names End agent's confirm by the agent's kind, and keeps its handle where it is mid-turn", async () => {
@@ -2860,17 +2870,18 @@ describe("an agent's sign-off on its page", () => {
     expect(continueReads()).toHaveLength(possible ? 1 : 0);
   });
 
-  it('marks No ticket complete on Plan’s tab after Build was deferred', async () => {
+  it.each([false, true])('keeps the ticket step complete after Build was deferred (linked: %s)', async linked => {
     const [opened, answered] = signedOff();
     historyEvents = [opened, { ...answered, data: { ...answered.data, linear_ticket_due: true } }];
     const plan = { ...idleReview, name: 'plan-12', flow_agent: 'start_work', harness: 'codex_engine' } as const;
     renderPage(plan, { ...item, flow_step: 'start_work', agent_step: 'create_ticket', takes_linear_ticket: false,
-      no_ticket_at: minutesAgo(2), no_ticket_by: 'owner' }, [], { section: 'chat' });
+      no_ticket_at: minutesAgo(2), no_ticket_by: 'owner',
+      sources: linked ? [{ provider: 'linear', ref: 'NW-22', url: 'https://linear.app/northwind/issue/NW-22' }] : [] }, [], { section: 'chat' });
     expect(await screen.findByText(signedLabel())).toBeVisible();
-    const choice = screen.getByText('No ticket');
+    const choice = screen.getByText(linked ? 'Create the ticket' : 'No ticket');
     expect(choice).toHaveAttribute('data-complete');
     expect(choice.closest('li')).not.toHaveAttribute('aria-current');
-    expect(screen.queryByText('Create the ticket')).toBeNull();
+    expect(screen.queryByText(linked ? 'No ticket' : 'Create the ticket')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Continue Plan' })).toBeNull();
     expect(continueReads()).toHaveLength(0);
   });

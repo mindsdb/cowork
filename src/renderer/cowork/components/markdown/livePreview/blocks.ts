@@ -155,16 +155,28 @@ function readSection(doc: Text): SectionLines | null {
    `<!--` or `-->`. */
 const SECTION_SIGNS = /[#`~<>]/;
 
+/* The characters of a line's indent and list marks, from the line's start. */
+const LINE_START = /^[\s0-9.)*+-]*/;
+
+/* Whether both lines end and open the same list items: they start alike, and
+   text follows in both or in neither. A fence in a list item ends with it. */
+function keepsItems(before: string, after: string): boolean {
+  const [start] = LINE_START.exec(before) ?? [''];
+  return LINE_START.exec(after)?.[0] === start && (before.length > start.length) === (after.length > start.length);
+}
+
 /* Whether a change leaves the section's heading and end lines where they
-   were: it adds and removes no line break, and no line it touches holds a
-   SECTION_SIGNS character before or after the change. */
+   were: it adds and removes no line break, no line it touches holds a
+   SECTION_SIGNS character before or after the change, and each line's indent
+   and list marks stay. */
 function keepsSection(tr: Transaction): boolean {
   let keeps = true;
   tr.changes.iterChanges((fromA, toA, fromB, _toB, inserted) => {
     if (!keeps) return;
     const before = tr.startState.doc.lineAt(fromA);
     const after = tr.newDoc.lineAt(fromB);
-    keeps = inserted.lines === 1 && toA <= before.to && !SECTION_SIGNS.test(before.text) && !SECTION_SIGNS.test(after.text);
+    keeps = inserted.lines === 1 && toA <= before.to && !SECTION_SIGNS.test(before.text) && !SECTION_SIGNS.test(after.text)
+      && keepsItems(before.text, after.text);
   });
   return keeps;
 }

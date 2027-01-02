@@ -167,10 +167,12 @@
         "pr_review": "Avvia revisione PR"
       },
       "draftPr": "Apri la PR in bozza",
-      "linearTicket": "Visualizza la bozza del ticket",
+      "linearTicket": "Dai il benestare e visualizza la bozza del ticket",
       "postReview": "Pubblica la revisione"
     },
     "signOffStarts": "Dai il benestare a {agent} e avvia {next}",
+    "replacesEdit": "La user story è cambiata mentre {agent} lavorava. Se dai il benestare, il piano la sostituisce, e quella versione resta in Versioni.",
+    "storyUnsaved": "La tua modifica alla user story non è salvata, quindi Cowork non ha inviato nulla. Apri la user story per vedere il motivo, poi riprova.",
     "nextPicks": "Scelte per {agent}: {picks}",
     "nextPicksTitle": "Scelte per {agent}",
     "stopHere": {
@@ -428,11 +430,16 @@
         "update": "Aggiorna il ticket"
       },
       "edit": "Modifica la bozza",
-      "agentDraft": "Usa la bozza dell’agente",
+      "storyText": "Usa il testo della user story",
+      "keepMine": "Mantieni il mio testo",
+      "behind": "La user story è cambiata mentre modificavi e il tuo testo non contiene quella modifica. Scegli il testo del ticket.",
       "title": "Titolo",
       "titleLimit": "Usa al massimo {limit, number} caratteri nel titolo.",
       "description": "Descrizione",
       "descriptionLimit": "Usa al massimo {limit, number} caratteri nella descrizione.",
+      "savesToStory": "Una modifica alla descrizione viene salvata nella user story.",
+      "replacesStory": "Una modifica alla descrizione sostituisce l’intera user story.",
+      "storyEmpty": "La user story è vuota. Aggiungi il testo qui o nella pagina dell’elemento di lavoro.",
       "status": "Stato",
       "relation": "Relazione",
       "relations": {
@@ -454,16 +461,28 @@
       "later": {
         "heading": "Creare un ticket Linear?",
         "connection": "Connessione · {connection}",
-        "share": "Quando crei il ticket, chiunque possa vederlo in Linear potrà leggere i Risultati esistenti. Le modifiche future si sincronizzeranno in entrambe le direzioni, incluse quelle degli agenti e della Libreria.",
+        "unconfirmed": "Creazione precedente non confermata",
+        "review": "Controlla il ticket di Linear",
+        "link": "Collega e sincronizza i Risultati",
+        "update": "Aggiorna e collega",
+        "unchanged": "Collega {issue} senza modificarne il titolo o la descrizione.",
+        "replaceTitle": "Sostituisci il titolo di {issue}.",
+        "replaceDescription": "Sostituisci la descrizione di {issue}.",
+        "replaceBoth": "Sostituisci il titolo e la descrizione di {issue}.",
+        "current": "Testo attuale in Linear",
+        "share": "Chiunque possa vedere il ticket in Linear potrà leggere i Risultati esistenti. Le modifiche future si sincronizzeranno in entrambe le direzioni, incluse quelle degli agenti e della Libreria.",
+        "findings": "Le modifiche apportate qui lasciano invariata la storia utente. Modificare il ticket non rimuove testo dai Risultati, che potrebbero ancora contenere il piano originale. Per controllarli prima, annulla e apri Risultati sopra Proprietà.",
+        "recovery": "Controlla la connessione originale e il team di Linear in Connessioni per questo progetto. Verifica in Linear se il ticket ha cambiato team o se ora ha un ticket padre.",
+        "unavailable": "Non puoi creare o collegare un ticket di Linear per questo elemento di lavoro.",
+        "loadFailed": "Cowork non ha potuto caricare l’anteprima del ticket. Chiudi questa scheda e riprova.",
+        "failed": "Cowork non ha potuto confermare l’esito. Prima di riprovare, controlla se il ticket esiste già in Linear. Chiudi questa scheda per riesaminare il ticket.",
         "stale": "La bozza o la destinazione è cambiata. Chiudi questa scheda e controlla la versione più recente.",
-        "unavailable": "Non puoi creare un ticket Linear per questo elemento di lavoro.",
         "setup": "Controlla l’account e il team Linear in Connessioni per questo progetto.",
-        "loadFailed": "Cowork non ha potuto caricare la bozza approvata. Chiudi questa scheda e riprova.",
-        "failed": "Cowork non ha potuto confermare la creazione. Controlla se il ticket esiste in Linear prima di riprovare.",
         "syncFailed": "Il ticket è collegato. Controlla lo stato della sincronizzazione in Risultati."
       },
       "refusals": {
         "linear_changed": "Questa scheda non è aggiornata. Chiedi all’agente di mostrare la bozza più recente.",
+        "ticket_changed": "Questa scheda non era più aggiornata, quindi non è stato creato alcun ticket. Se la user story è cambiata, la scheda ora mostra il nuovo testo: controllalo, poi riprova. Se sulla scheda non è cambiato nulla, scegli «Annulla», poi chiedi all’agente di mostrarla di nuovo.",
         "linear_text_refused": "Cowork non può inviare questo testo a Linear. Accorcialo o rimuovi tutto ciò che sembra una password o una chiave di accesso, poi riprova."
       }
     },
@@ -646,12 +665,12 @@
       "fileRefused": "Cowork non può scrivere nel file di questo risultato. Apri il risultato per controllarlo."
     },
     "draftRefusals": {
-      "page_file_not_text": "Il file della descrizione di questa attività non è testo UTF-8 valido, quindi Approva non può aggiungervi la bozza. Correggi o sostituisci il file, poi approva di nuovo.",
-      "page_file_link": "Il file della descrizione di questa attività è un collegamento simbolico, quindi Approva non può aggiungervi la bozza. Sostituisci il collegamento con il file, poi approva di nuovo.",
-      "page_file_too_large": "Il file della descrizione di questa attività supera {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione, poi approva di nuovo.",
-      "invalid_argument": "Con la bozza aggiunta, la descrizione di questa attività supererebbe {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione e approva di nuovo, oppure rimanda indietro la bozza per averne una più breve.",
-      "page_file_unreadable": "Cowork non riesce a leggere il file della descrizione di questa attività, quindi Approva non può aggiungervi la bozza. Correggi i permessi del file o sostituiscilo, poi approva di nuovo.",
-      "not_found": "Questa attività non ha una pagina di descrizione, quindi Approva non può aggiungervi la bozza. Copia la bozza, poi avvia una nuova attività con essa."
+      "page_file_not_text": "Il file della user story non è testo UTF-8 valido, quindi Cowork non può salvarvi questo testo. Correggi o sostituisci il file, poi riprova.",
+      "page_file_link": "Il file della user story è un collegamento simbolico, quindi Cowork non può salvarvi questo testo. Sostituisci il collegamento con il file, poi riprova.",
+      "page_file_too_large": "Il file della user story supera {limit} MB, quindi Cowork non può salvarvi questo testo. Accorcia la user story, poi riprova.",
+      "invalid_argument": "Con questo testo, la user story supererebbe {limit} MB, quindi Cowork non può salvarlo. Accorcia il testo, oppure rimanda indietro il piano per averne uno più breve, poi riprova.",
+      "page_file_unreadable": "Cowork non riesce a leggere il file della user story, quindi non può salvarvi questo testo. Correggi i permessi del file o sostituiscilo, poi riprova.",
+      "not_found": "Questo elemento di lavoro non ha una user story, quindi Cowork non può salvare questo testo. Copia il testo, poi avvia un nuovo elemento di lavoro con esso."
     },
     "anton": {
       "asks": "Anton chiede: {question}",
@@ -1502,6 +1521,9 @@
     },
     "kind": {
       "label": "Tipo: {name}"
+    },
+    "mode": {
+      "label": "Modalità: {name}"
     },
     "effort": {
       "label": "Impegno: {level}, {filled} su {total}",

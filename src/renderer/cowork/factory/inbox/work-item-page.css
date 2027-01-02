@@ -240,6 +240,11 @@
 }
 .factory-wi__strip > .factory-stage-row__cards { margin: 0; }
 .factory-wi__strip > .factory-stage-row__handoff { padding-bottom: 0; }
+/* A long hand-off or a short window must still leave Start reachable.
+   At narrow widths the page already scrolls the whole left pane. */
+@container factory-wi (width >= 900px) {
+  .factory-wi__strip:has(.factory-ask--ticket-start) { max-height: 100%; overflow-y: auto; }
+}
 
 /* The session window fills its column, 14px under the rule and on the 22px
    gutter, and scrolls inside itself. With no session, the column scrolls
@@ -1010,7 +1015,7 @@
   list-style: none;
 }
 /* An entry is a grid, in the card as in the view: the icon, then the
-   words, with what an entry shows under its words (a description note's
+   words, with what an entry shows under its words (a User story note's
    quote, a comment's thread, the asks' cards) on its own row under them. */
 .factory-wi-event {
   display: grid;

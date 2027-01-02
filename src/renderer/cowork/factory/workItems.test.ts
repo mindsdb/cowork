@@ -28,8 +28,17 @@ describe('creating a Linear ticket from Properties', () => {
     const refusal = { name: 'WorkItemRequestError', status, code };
     await expect(readTicketPreview(item.id, new AbortController().signal)).rejects.toMatchObject(refusal);
     await expect(createWorkItemTicket(item.id, {
-      title: item.title, description: 'The signed plan', revision: 'a'.repeat(64), sync_findings: true,
+      operation: 'create', title: item.title, description: 'The signed plan', revision: 'a'.repeat(64), sync_findings: true,
     })).rejects.toMatchObject(refusal);
+  });
+
+  it('accepts the project team key with an underscore on a recovered issue', async () => {
+    const existing = { provider: 'linear', ref: 'A1_B-42', url: 'https://linear.app/acme/issue/A1_B-42' };
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
+      card: { kind: 'ticket', title: 'Sign in', description: 'Review', priority: 2, team: 'A1_B' },
+      revision: 'b'.repeat(64), connection: 'Tracker', existing,
+    }));
+    expect((await readTicketPreview(item.id, new AbortController().signal)).existing).toEqual(existing);
   });
 
   it('refuses an incomplete preview or a success without a sync result', async () => {
@@ -37,7 +46,7 @@ describe('creating a Linear ticket from Properties', () => {
       .mockResolvedValueOnce(Response.json({ source: { provider: 'linear', ref: 'NW-1', url: 'https://linear.app/nw/issue/NW-1' } }));
     await expect(readTicketPreview(item.id, new AbortController().signal)).rejects.toThrow(MalformedBody);
     await expect(createWorkItemTicket(item.id, {
-      title: item.title, description: 'The signed plan', revision: 'a'.repeat(64), sync_findings: true,
+      operation: 'create', title: item.title, description: 'The signed plan', revision: 'a'.repeat(64), sync_findings: true,
     })).rejects.toThrow(MalformedBody);
   });
 });

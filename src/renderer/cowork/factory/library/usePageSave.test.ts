@@ -427,6 +427,7 @@ it.each([
   ['a 409 for a read-only file', () => Response.json({ detail: { error: 'page_file_read_only' } }, { status: 409 }), 'page_file_read_only'],
   ['a 409 for a file that isn\'t text', () => Response.json({ detail: { error: 'page_file_not_text' } }, { status: 409 }), 'page_file_not_text'],
   ['a 409 for a file that became a link', () => Response.json({ detail: { error: 'page_file_link' } }, { status: 409 }), 'page_file_link'],
+  ['a 409 for a User story whose signed plan the draft lacks', () => Response.json({ detail: { error: 'user_story_signed', signed_version: 6 } }, { status: 409 }), 'user_story_signed'],
   ['a 507 for a full disk', () => Response.json({ detail: { error: 'disk_full' } }, { status: 507 }), 'disk_full'],
   ['a 503 while another process holds the store', () => Response.json({ detail: { error: 'store_busy' } }, { status: 503, headers: { 'Retry-After': '1' } }), 'store_busy'],
   ['a 404', () => Response.json({ detail: 'Not Found' }, { status: 404 }), 'not_found'],
@@ -619,6 +620,33 @@ it('moves the draft and the next save onto the version a merge rebased it on', a
   expect(posts()).toEqual([{ base_version: 7, body_markdown: 'Merged text' }]);
 });
 
+it('drops the refusal of a draft without the signed plan once a merge takes that version in, and saves on it', async () => {
+  answers = [Response.json({ detail: { error: 'user_story_signed', signed_version: 6 } }, { status: 409 }), created(7)];
+  const { result } = render();
+  edit(result, 'Draft');
+  await act(() => result.current.save());
+  expect(result.current.state).toEqual({ kind: 'failed', reason: 'user_story_signed' });
+  edit(result, 'Signed plan and draft');
+  act(() => result.current.rebase(6));
+  expect(result.current.state).toEqual({ kind: 'unsaved' });
+  await act(() => result.current.save());
+  expect(posts()).toEqual([{ base_version: 5, body_markdown: 'Draft' }, { base_version: 6, body_markdown: 'Signed plan and draft' }]);
+  expect(result.current.state).toEqual({ kind: 'saved', version: 7 });
+});
+
+it('stops naming its last save once the page moves on to a version another writer saved', async () => {
+  answers = [created(6), created(9)];
+  const { result } = render();
+  edit(result, 'Mine');
+  await act(() => result.current.save());
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  act(() => result.current.rebase(8, 'The plan'));
+  expect(result.current.state).toEqual({ kind: 'clean' });
+  edit(result, 'The plan, and mine');
+  await act(() => result.current.save());
+  expect(result.current.state).toEqual({ kind: 'saved', version: 9 });
+});
+
 it('keeps a draft in storage at every step of a merge that moves it onto a new version, and each disk write sees one', async () => {
   const merged = 'Ten minutes of typing, merged with Build';
   /* The page's stored draft keys, and the text of the draft on the new
@@ -706,7 +734,7 @@ it('stores the time a change hands over, such as an untouched restored draft\'s,
   expect(readPageDraft(PAGE)).toMatchObject({ text: 'Restored, then typed', savedAt: Date.now(), listedIn: 'auth' });
 });
 
-it('keeps the Description’s merge base when Retry finds that a lost save landed on an older version', async () => {
+it('keeps the User story’s merge base when Retry finds that a lost save landed on an older version', async () => {
   /* The lost save made version 6, and Build saved version 7 on top of it. */
   answers = [new DOMException('The operation timed out.', 'TimeoutError'), created(6), created(8)];
   const { result } = render();
@@ -967,6 +995,140 @@ it('posts nothing as the editor closes on text the sidecar just refused, and pos
   expect(posts().slice(1)).toEqual([
     { base_version: 5, body_markdown: 'Draft' }, { base_version: 5, body_markdown: 'Draft, then more' },
   ]);
+});
+
+it('counts a save the page showed as landed as saved, whatever its answer says later, and builds the next one on it', async () => {
+  answers = ['hold', created(7)];
+  const { result } = render();
+  edit(result, 'Draft');
+  act(() => { void result.current.save(); });
+  act(() => result.current.takeLanded(6, 'Draft'));
+  expect(readPageDraft(PAGE)).toBeNull();
+  await act(async () => { held[0](new TypeError('Failed to fetch')); });
+  await wait(IDLE_MS);
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  edit(result, 'Draft, longer');
+  await act(() => result.current.save());
+  expect(posts()).toEqual([{ base_version: 5, body_markdown: 'Draft' }, { base_version: 6, body_markdown: 'Draft, longer' }]);
+});
+
+it('keeps the draft saved when the answer of a save the page showed as landed comes late, and builds the next one on it', async () => {
+  answers = ['hold', created(7)];
+  const { result } = render();
+  edit(result, 'Draft');
+  let saving!: Promise<SaveOutcome>;
+  act(() => { saving = result.current.save(); });
+  /* The text comes back to what the save carries, as a later change. */
+  edit(result, 'Draft!');
+  edit(result, 'Draft');
+  act(() => result.current.takeLanded(6, 'Draft'));
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  await act(async () => {
+    held[0](created(6));
+    await saving;
+  });
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  expect(readPageDraft(PAGE)).toBeNull();
+  await wait(IDLE_MS);
+  edit(result, 'Draft, longer');
+  await act(() => result.current.save());
+  expect(posts()).toEqual([{ base_version: 5, body_markdown: 'Draft' }, { base_version: 6, body_markdown: 'Draft, longer' }]);
+});
+
+it('saves the text again when an older change of it lands late, over the version that held it', async () => {
+  answers = ['hold', created(8)];
+  const { result } = render();
+  edit(result, 'Draft');
+  let saving!: Promise<SaveOutcome>;
+  act(() => { saving = result.current.save(); });
+  /* The user takes the change back, and the page shows the same text from another writer. */
+  edit(result, 'Saved');
+  act(() => result.current.takeLanded(6, 'Saved'));
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  await act(async () => {
+    held[0](created(7, 6));
+    await saving;
+  });
+  expect(result.current.state).toEqual({ kind: 'unsaved' });
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 7, text: 'Saved' });
+  await act(() => result.current.save());
+  expect(posts()[1]).toEqual({ base_version: 7, body_markdown: 'Saved' });
+  expect(result.current.state).toEqual({ kind: 'saved', version: 8 });
+});
+
+it('brings back neither the race nor the last save of a landed save when its answer comes after the page moved on', async () => {
+  answers = ['hold'];
+  const { result } = render();
+  edit(result, 'Draft');
+  let saving!: Promise<SaveOutcome>;
+  act(() => { saving = result.current.save(); });
+  /* Build saved version 6 before the save landed as version 7. */
+  act(() => result.current.takeLanded(7, 'Draft'));
+  expect(result.current.race).toEqual({ first: 6, second: 7 });
+  act(() => result.current.clearRace());
+  /* The page then takes in version 8, which Build saved. */
+  text = 'Build';
+  act(() => result.current.rebase(8, 'Build'));
+  await act(async () => {
+    held[0](created(7, 6));
+    await saving;
+  });
+  expect(result.current.race).toBeNull();
+  expect(result.current.state).toEqual({ kind: 'clean' });
+  expect(result.current.baseVersion).toBe(8);
+});
+
+it('sends a lost save no second time once the page shows that it landed', async () => {
+  answers = [new DOMException('The operation timed out.', 'TimeoutError'), created(7)];
+  const { result } = render();
+  edit(result, 'Draft');
+  await act(() => result.current.save());
+  act(() => result.current.takeLanded(6, 'Draft'));
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  expect(result.current.race).toBeNull();
+  edit(result, 'Draft, longer');
+  await act(() => result.current.save());
+  expect(posts().slice(1)).toEqual([{ base_version: 6, body_markdown: 'Draft, longer' }]);
+});
+
+it('names the version a lost save replaced once the page shows that it landed', async () => {
+  answers = [new DOMException('The operation timed out.', 'TimeoutError')];
+  const { result } = render();
+  edit(result, 'Draft');
+  await act(() => result.current.save());
+  /* Build saved version 6 before the save landed as version 7. */
+  act(() => result.current.takeLanded(7, 'Draft'));
+  expect(result.current.race).toEqual({ first: 6, second: 7 });
+  expect(result.current.baseVersion).toBe(7);
+});
+
+it('takes a lost save as landed by the text it sent, and keeps what the user typed since as the draft', async () => {
+  answers = [new DOMException('The operation timed out.', 'TimeoutError'), created(7)];
+  const { result } = render();
+  expect(result.current.takeLost(6, 'Draft')).toBe(false);
+  edit(result, 'Draft');
+  await act(() => result.current.save());
+  edit(result, 'Draft, longer');
+  act(() => { expect(result.current.takeLost(6, 'Someone else’s text')).toBe(false); });
+  expect(result.current.state.kind).toBe('failed');
+  act(() => { expect(result.current.takeLost(6, 'Draft')).toBe(true); });
+  expect(result.current.state).toEqual({ kind: 'unsaved' });
+  expect(result.current.baseVersion).toBe(6);
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 6, text: 'Draft, longer' });
+  await act(() => result.current.save());
+  expect(posts().slice(1)).toEqual([{ base_version: 6, body_markdown: 'Draft, longer' }]);
+});
+
+it('says nothing of a lost answer once a later change of the same text counts as saved', async () => {
+  answers = ['hold'];
+  const { result } = render();
+  edit(result, 'Draft');
+  act(() => { void result.current.save(); });
+  edit(result, 'Draft!');
+  edit(result, 'Draft');
+  act(() => result.current.takeLanded(6, 'Draft'));
+  await act(async () => { held[0](new TypeError('Failed to fetch')); });
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
 });
 
 it('settles a page once the save its closed editor sent ends, with the newest version the window saved', async () => {

@@ -719,7 +719,8 @@ describe('the stage row', () => {
       { provider: 'linear', ref: 'NW-22', url: 'https://linear.app/northwind/issue/NW-22' } as const,
     ] } };
     rerender(<WorkItemStageRow entry={linked} agent={plan} events={events} answers={ANSWERS} live />);
-    expect(region()).not.toHaveTextContent('No ticket');
+    expect(region()).not.toHaveTextContent(/No ticket|Create the ticket/);
+    expect(region().querySelector('[aria-current="step"]')).toBeNull();
   });
 
   it('offers Resume on a stopped stage, over its steps', () => {

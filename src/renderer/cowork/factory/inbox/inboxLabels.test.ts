@@ -343,7 +343,9 @@ describe('stepLabel', () => {
   it('shows the choice while the last step is still Create the ticket', () => {
     const plan = { flow_step: 'start_work', agent_step: 'create_ticket' } as const;
     expect(label(plan)).toBe('Plan · Create the ticket');
-    expect(label({ ...plan, no_ticket_at: new Date(NOW).toISOString(), no_ticket_by: 'owner' })).toBe('Plan · No ticket');
+    const skipped = { ...plan, no_ticket_at: new Date(NOW).toISOString(), no_ticket_by: 'owner' };
+    expect(label(skipped)).toBe('Plan · No ticket');
+    expect(label({ ...skipped, sources: [{ provider: 'linear', ref: 'NW-22', url: 'https://linear.app/northwind/issue/NW-22' }] })).toBe('Plan');
   });
 
   it("reads a step named as its agent once, as Answer's one step", () => {

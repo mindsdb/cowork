@@ -29,8 +29,8 @@ export function stepsFor(agent: string, kind?: WorkKind | null, declared?: reado
   return AGENT_STEPS[agent] ?? [];
 }
 
-/* Plan stays on create_ticket until the next stage starts. Once a Linear
-   issue is linked only Activity retains the earlier choice. */
+/* The stored choice completes Plan's create_ticket step even after linking.
+   Only its label and the ticketless hand-off depend on the current link. */
 export function skippedTicketAt(item: Pick<WorkItem, 'no_ticket_at' | 'sources'>): string | null {
   return item.no_ticket_at && !item.sources.some(source => source.provider === 'linear') ? item.no_ticket_at : null;
 }

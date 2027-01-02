@@ -60,7 +60,7 @@ import type { AgentLatestPage, ClaudeTrustWaitFolder } from '../../../../shared/
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import type { FactoryAsk } from '../asks/types';
 import { NestLines } from '../subSessions/NestLines';
-import { askForReportLabel, reportBlock, reportOnItsWay } from '../subSessions/sessionReport';
+import { askForReportLabel, reportBlock, reportFailureLine, reportOnItsWay } from '../subSessions/sessionReport';
 import type { NestPlace } from '../subSessions/sessionTree';
 import { useAskForReport } from '../subSessions/useAskForReport';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
@@ -426,6 +426,7 @@ export function AgentRow({
   }
 
   const report = useAskForReport(agent);
+  const noReport = reportBlock(agent);
   const fromNote = resumesFromNote(agent);
   const resume = useAgentResume();
   const exitResume = useRelaunch(agent.session_id, agent.launch_seq ?? undefined, 'resumeAgent');
@@ -440,7 +441,7 @@ export function AgentRow({
   const picks = harnessModel(t, agent, models);
   const hover = pickHover(t, agent);
   const lineWords = page ? t('line.wrotePage', { title: page.title }) : line;
-  const second = Boolean(agent.codex_telemetry_missing || watch || mindsHubAccess || tools || artifacts.length > 0 || resumeFailed || report.state === 'failed'
+  const second = Boolean(agent.codex_telemetry_missing || watch || mindsHubAccess || tools || artifacts.length > 0 || resumeFailed || report.failure !== null
     || costNotesShow(cell) || requests.state === 'failed' || hasMailStatus(agent) || queueOf(queues, agent.session_id) !== null);
   const detail = second ? <>
     {agent.codex_telemetry_missing && <CodexTelemetryWarning />}
@@ -451,7 +452,7 @@ export function AgentRow({
     {resumeFailed && (exitResume.dependency ? <SkillRefusal {...exitResume.dependency} agent={title} />
       : <span className="factory-agents__note text-danger" role="alert">{resumeFailedLine(exitResume, factoryT)}</span>)}
     <CostNotes cell={cell} />
-    {report.state === 'failed' && <span className="factory-agents__note text-danger" role="alert">{t('session.askFailed')}</span>}
+    {report.failure && <span className="factory-agents__note text-danger" role="alert">{reportFailureLine(t, report.failure, agent)}</span>}
     {requests.state === 'failed' && <StopNowResult state={requests.state} verb={requests.verb} className="factory-agents__note text-danger" />}
     <AgentMailBadge agent={agent} inRow />
     <SendQueueList sessionId={agent.session_id} session={agent} className="factory-agents__queue" />
@@ -486,7 +487,9 @@ export function AgentRow({
           { id: 'open', label: t('row.open'), onClick: open },
           ...(!quiet && hasTerminal(agent) ? [{ id: 'open-terminal', label: factoryT('asks.openTerminal'), onClick: openTerminal }] : []),
           ...(parent && agent.group !== 'ended' ? [{ id: 'send-report', label: askForReportLabel(t, parent),
-            disabled: reportBlock(agent) !== null || reportOnItsWay(agent) || report.state === 'asking', offReason: undefined, onClick: () => { void report.ask(); } }] : []),
+            disabled: noReport !== null || reportOnItsWay(agent) || report.asking,
+            offReason: noReport ? t('session.cannotReport.' + noReport) : reportOnItsWay(agent) ? t('session.waitingForReport') : undefined,
+            onClick: () => { void report.ask(); } }] : []),
         ]}
         onEnd={onEnd} onDeleteRecords={onDeleteRecords} />
     </>}

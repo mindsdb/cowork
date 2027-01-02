@@ -12,7 +12,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { loadFixtures } from '../../../../../../e2e/document-preview/harness';
 import { HARNESS_ORIGIN, xlsxFixtureFiles } from '../../../../../../e2e/document-preview/fixtures/xlsx/make-fixtures.mjs';
-import documentPreviewConfig from '../../../../../../playwright.document-preview.config';
+import documentPreviewConfig from '../../../../../../e2e/config/playwright.document-preview.config';
 
 /* The Playwright config is loaded for its values only, so Playwright itself
    stays out: loading it under happy-dom ends in a refused connection to

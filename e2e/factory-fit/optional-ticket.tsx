@@ -45,7 +45,12 @@ if (params.get('part') === 'optional-ticket') {
         default_branch: repository.base_branch, commands: [], checkout_strategy: 'worktree' },
     ] });
     if (pathname.endsWith('/linear-ticket') && (init?.method ?? 'GET') === 'GET') {
-      return Response.json({ card, connection: 'Northwind Linear', revision: 'a'.repeat(64) });
+      const preview = { connection: 'Northwind Linear', revision: 'a'.repeat(64) };
+      if (state === 'recovery') {
+        return Response.json({ ...preview, existing: { provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' },
+          card: { ...card, title: 'Keep the login test stable', description: 'Keep the cookie parser regression test.' } });
+      }
+      return Response.json({ ...preview, card: { ...card, story_version: 2 } });
     }
     if (pathname.includes('/api/v1/factory/')) return new Response(null, { status: 404 });
     return network(input, init);
@@ -62,7 +67,7 @@ function at(minute: number) {
 export function OptionalTicket() {
   const [strip, setStrip] = useState<HTMLDivElement | null>(null);
   const choice = state === 'choice';
-  const properties = state === 'properties' || state === 'confirm';
+  const properties = state === 'properties' || state === 'confirm' || state === 'recovery';
   const plan = agent('plan', id, { name: 'Plan', flow_agent: 'start_work', group: choice ? 'needs_you' : 'ended',
     state: choice ? 'needs_you' : 'done', state_since: at(12), launched_at: at(3) });
   const build = agent('build', id, { launched_at: at(14), state_since: at(14) });
@@ -70,15 +75,19 @@ export function OptionalTicket() {
     title, work_kind: 'feature', owner_user_id: 'Alex Morgan', findings_page_id: 'findings', priority: card.priority, created_at: at(0), session_ids: properties ? ['plan', 'build'] : ['plan'],
     flow_step: properties ? 'build' : 'start_work', agent_step: properties ? 'code' : 'create_ticket',
     repositories: [{ ...repository, branch_created_at: properties ? at(14) : null, tier_key: null }],
-    branch: properties ? branch : null, takes_linear_ticket: choice,
+    branch: properties ? branch : null, takes_linear_ticket: choice, signed_story_version: 2,
+    ticket_creation_unconfirmed: state === 'recovery',
+    sources: state === 'linked' ? [{ provider: 'linear', ref: 'NW-22', url: 'https://linear.app/northwind/issue/NW-22' }] : [],
     start_sign_off: properties ? null : { session_id: 'plan', linear_ticket_due: choice },
     ...(!choice && { no_ticket_at: at(13), no_ticket_by: 'Alex Morgan' }),
   });
   const fields = { session_id: 'plan', agent_name: 'Plan', work_item_id: id, opened_seq: 5, opened_at: at(13), summary: title };
   const open = choice
-    ? ask('ticket', { ...fields, kind: 'reaches_people', source: 'mcp', answerable_in: ['inbox'], linear_write: card })
+    ? ask('ticket', { ...fields, kind: 'reaches_people', source: 'mcp', answerable_in: ['inbox'], linear_write: { ...card, story_version: 2 } })
     : ask('next', { ...fields, kind: 'next_agent', source: 'sidecar', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
-      proposal: { flow_agent: 'build', work_kind: 'feature', repositories: [repository], harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high',
+      summary: 'The signed plan is version 2 of the User story.',
+      proposal: { flow_agent: 'build', work_kind: 'feature', repositories: [repository], harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'xhigh',
+        suggestion: { by: 'start_work', pick: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false } },
         ultracode: false, start_line: title, proposed_by_session_id: null, proposed_by_name: null } });
   const snapshotValue = snapshot({ work_items: [item], sessions: properties ? [plan, build] : [plan], open_asks: properties ? [] : [open] });
   const entry = buildEntries(snapshotValue)[0];
@@ -89,7 +98,9 @@ export function OptionalTicket() {
   ];
   const answers = <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
     skillScopeKey="fixture" onOpenConnectors={nothing} onOpenSkills={nothing}>
-    <FactoryAskCards layout="rows" asks={[open]} onAnswer={async () => undefined}
+    <FactoryAskCards layout="rows" asks={[open]} onAnswer={async (askId, body) => {
+      window.dispatchEvent(new CustomEvent('factory-fit-answer', { detail: { askId, body } }));
+    }}
       onOpenTerminal={nothing} onOpenAgent={nothing} announce={false} />
   </FactoryProjectSettingsProvider>;
   return <InboxSnapshotProvider value={snapshotValue}>
@@ -103,7 +114,7 @@ export function OptionalTicket() {
           <ActivityList entries={activityEntries(entry, [], [])} models={undefined} onOpenFinding={nothing} userInitials="AM" />
         </> : <>
           <WorkItemStageRow entry={entry} agent={plan} events={events} answers={answers} cardsSlot={choice ? undefined : strip} chatSlot={choice ? strip : null} live />
-          <div ref={setStrip} className="min-w-0 mx-4" />
+          <div ref={setStrip} className="min-w-0 mx-4" style={{ maxWidth: choice ? undefined : 502 }} />
         </>}
       </div>
     </WorkItemActionsProvider>

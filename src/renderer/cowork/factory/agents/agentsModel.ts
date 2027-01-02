@@ -10,7 +10,7 @@
  * share one source of each rule.
  */
 import { agentStep } from '../../../../shared/factory-worktree';
-import { declaredLabel, shownStep, skippedTicketAt } from '../agentSteps';
+import { declaredLabel, shownStep } from '../agentSteps';
 import { askWaitingSince, holdsAgent, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import {
@@ -226,7 +226,7 @@ function flowOf(entry: InboxEntry): readonly string[] {
 function rowStep(entry: InboxEntry, flow: readonly string[], agent: InboxAgent): RowStep {
   const step = shownStep(agent.flow_agent, entry.item.work_kind, agentStep(entry.item, entry.agents, agent));
   if (step !== null) {
-    if (agent.flow_agent === 'start_work' && step === 'create_ticket' && skippedTicketAt(entry.item)) return { kind: 'signed_off' };
+    if (agent.flow_agent === 'start_work' && step === 'create_ticket' && entry.item.no_ticket_at) return { kind: 'signed_off' };
     if (stopApproved(agent, step)) return null;
     const label = declaredLabel(agent.stage_steps, step);
     return { kind: 'step', step, ...(label && { label }) };

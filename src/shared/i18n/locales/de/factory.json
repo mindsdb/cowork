@@ -167,10 +167,12 @@
         "pr_review": "„PR-Prüfung“ starten"
       },
       "draftPr": "PR-Entwurf öffnen",
-      "linearTicket": "Ticketentwurf ansehen",
+      "linearTicket": "Freigeben und Ticketentwurf ansehen",
       "postReview": "Prüfung veröffentlichen"
     },
     "signOffStarts": "„{agent}“ freigeben und „{next}“ starten",
+    "replacesEdit": "Die User Story hat sich geändert, während „{agent}“ gearbeitet hat. Mit der Freigabe wird sie durch den Plan ersetzt, und diese Version bleibt unter „Versionen“ erhalten.",
+    "storyUnsaved": "Ihre Änderung an der User Story ist nicht gespeichert, deshalb hat Cowork nichts gesendet. Öffnen Sie die User Story, um den Grund zu sehen, und versuchen Sie es dann erneut.",
     "nextPicks": "Auswahl für „{agent}“: {picks}",
     "nextPicksTitle": "Auswahl für „{agent}“",
     "stopHere": {
@@ -428,11 +430,16 @@
         "update": "Ticket aktualisieren"
       },
       "edit": "Entwurf bearbeiten",
-      "agentDraft": "Entwurf des Agenten verwenden",
+      "storyText": "Text der User Story verwenden",
+      "keepMine": "Meinen Text behalten",
+      "behind": "Die User Story hat sich geändert, während Sie sie bearbeitet haben, und Ihr Text enthält diese Änderung nicht. Wählen Sie den Text für das Ticket.",
       "title": "Titel",
       "titleLimit": "Verwenden Sie höchstens {limit, number} Zeichen im Titel.",
       "description": "Beschreibung",
       "descriptionLimit": "Verwenden Sie höchstens {limit, number} Zeichen in der Beschreibung.",
+      "savesToStory": "Eine Änderung an der Beschreibung wird in der User Story gespeichert.",
+      "replacesStory": "Eine Änderung an der Beschreibung ersetzt die gesamte User Story.",
+      "storyEmpty": "Die User Story ist leer. Fügen Sie ihren Text hier oder auf der Seite des Arbeitselements hinzu.",
       "status": "Status",
       "relation": "Beziehung",
       "relations": {
@@ -454,16 +461,28 @@
       "later": {
         "heading": "Ein Linear-Ticket erstellen?",
         "connection": "Verbindung · {connection}",
-        "share": "Wenn Sie das Ticket erstellen, können alle, die es in Linear sehen, auch die bisherigen Erkenntnisse lesen. Künftige Änderungen werden in beide Richtungen synchronisiert, auch die von Agenten und aus der Bibliothek.",
+        "unconfirmed": "Frühere Erstellung unbestätigt",
+        "review": "Linear-Ticket prüfen",
+        "link": "Verknüpfen und Erkenntnisse synchronisieren",
+        "update": "Aktualisieren und verknüpfen",
+        "unchanged": "{issue} verknüpfen und Titel und Beschreibung beibehalten.",
+        "replaceTitle": "Den Titel von {issue} ersetzen.",
+        "replaceDescription": "Die Beschreibung von {issue} ersetzen.",
+        "replaceBoth": "Titel und Beschreibung von {issue} ersetzen.",
+        "current": "Aktueller Text in Linear",
+        "share": "Alle, die das Ticket in Linear sehen können, erhalten Zugriff auf Ihre bisherigen Erkenntnisse. Künftige Änderungen werden in beide Richtungen synchronisiert, auch die von Agenten und aus der Bibliothek.",
+        "findings": "Änderungen hier lassen die User Story unverändert. Wenn Sie das Ticket bearbeiten, bleibt der Text in den Erkenntnissen erhalten. Diese können noch den ursprünglichen Plan enthalten. Brechen Sie ab und öffnen Sie „Erkenntnisse“ über „Eigenschaften“, um den Text vorher zu prüfen.",
+        "recovery": "Prüfen Sie die ursprüngliche Linear-Verbindung und das Team unter „Verbindungen“ in diesem Projekt. Prüfen Sie in Linear, ob das Ticket jetzt einem anderen Team oder einem übergeordneten Ticket zugeordnet ist.",
+        "unavailable": "Für diesen Arbeitsauftrag können Sie kein Linear-Ticket erstellen oder verknüpfen.",
+        "loadFailed": "Cowork konnte die Ticketvorschau nicht laden. Schließen Sie die Karte und versuchen Sie es erneut.",
+        "failed": "Cowork konnte das Ergebnis nicht bestätigen. Prüfen Sie vor einem erneuten Versuch in Linear, ob das Ticket bereits existiert. Schließen Sie diese Karte, um die Prüfung neu zu starten.",
         "stale": "Der Entwurf oder das Ziel hat sich geändert. Schließen Sie diese Karte und prüfen Sie die aktuelle Version.",
-        "unavailable": "Für diesen Arbeitsauftrag können Sie kein Linear-Ticket erstellen.",
         "setup": "Prüfen Sie unter „Verbindungen“ in diesem Projekt das Linear-Konto und das Team.",
-        "loadFailed": "Cowork konnte den freigegebenen Entwurf nicht laden. Schließen Sie die Karte und versuchen Sie es erneut.",
-        "failed": "Cowork konnte die Erstellung nicht bestätigen. Prüfen Sie zuerst in Linear, ob das Ticket existiert.",
         "syncFailed": "Das Ticket ist verknüpft. Prüfen Sie den Synchronisierungsstatus unter „Erkenntnisse“."
       },
       "refusals": {
         "linear_changed": "Diese Karte ist veraltet. Bitten Sie den Agenten, den aktuellen Entwurf zu zeigen.",
+        "ticket_changed": "Diese Karte war nicht mehr aktuell, deshalb wurde kein Ticket erstellt. Wenn sich die User Story geändert hat, zeigt die Karte jetzt ihren neuen Text: Prüfen Sie ihn und versuchen Sie es dann erneut. Wenn sich auf der Karte nichts geändert hat, wählen Sie „Abbrechen“ und bitten Sie den Agenten dann, sie erneut anzuzeigen.",
         "linear_text_refused": "Cowork kann diesen Text nicht an Linear senden. Kürzen Sie ihn oder entfernen Sie alles, was wie ein Passwort oder ein Zugriffsschlüssel aussieht, und versuchen Sie es dann erneut."
       }
     },
@@ -646,12 +665,12 @@
       "fileRefused": "Cowork kann nicht in die Datei dieser Erkenntnis schreiben. Öffnen Sie die Erkenntnis, um sie zu prüfen."
     },
     "draftRefusals": {
-      "page_file_not_text": "Die Datei der Beschreibung dieses Arbeitselements ist kein gültiger UTF-8-Text, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Korrigieren oder ersetzen Sie die Datei und geben Sie dann erneut frei.",
-      "page_file_link": "Die Datei der Beschreibung dieses Arbeitselements ist ein symbolischer Link, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Ersetzen Sie den Link durch die Datei und geben Sie dann erneut frei.",
-      "page_file_too_large": "Die Datei der Beschreibung dieses Arbeitselements ist größer als {limit} MB, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Kürzen Sie die Beschreibung und geben Sie dann erneut frei.",
-      "invalid_argument": "Mit dem Entwurf wäre die Beschreibung dieses Arbeitselements größer als {limit} MB, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Kürzen Sie die Beschreibung und geben Sie erneut frei, oder geben Sie den Entwurf für eine kürzere Fassung zurück.",
-      "page_file_unreadable": "Cowork kann die Datei der Beschreibung dieses Arbeitselements nicht lesen, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Korrigieren Sie die Berechtigungen der Datei oder ersetzen Sie die Datei und geben Sie dann erneut frei.",
-      "not_found": "Dieses Arbeitselement hat keine Beschreibungsseite, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Kopieren Sie den Entwurf und beginnen Sie damit ein neues Arbeitselement."
+      "page_file_not_text": "Die Datei der User Story ist kein gültiger UTF-8-Text, deshalb kann Cowork diesen Text nicht darin speichern. Korrigieren oder ersetzen Sie die Datei und versuchen Sie es dann erneut.",
+      "page_file_link": "Die Datei der User Story ist ein symbolischer Link, deshalb kann Cowork diesen Text nicht darin speichern. Ersetzen Sie den Link durch die Datei und versuchen Sie es dann erneut.",
+      "page_file_too_large": "Die Datei der User Story ist größer als {limit} MB, deshalb kann Cowork diesen Text nicht darin speichern. Kürzen Sie die User Story und versuchen Sie es dann erneut.",
+      "invalid_argument": "Mit diesem Text wäre die User Story größer als {limit} MB, deshalb kann Cowork ihn nicht speichern. Kürzen Sie den Text, oder geben Sie den Plan für eine kürzere Fassung zurück, und versuchen Sie es dann erneut.",
+      "page_file_unreadable": "Cowork kann die Datei der User Story nicht lesen und diesen Text deshalb nicht darin speichern. Korrigieren Sie die Berechtigungen der Datei oder ersetzen Sie die Datei und versuchen Sie es dann erneut.",
+      "not_found": "Dieses Arbeitselement hat keine User Story, deshalb kann Cowork diesen Text nicht speichern. Kopieren Sie den Text und beginnen Sie damit ein neues Arbeitselement."
     },
     "anton": {
       "asks": "Anton fragt: {question}",
@@ -1502,6 +1521,9 @@
     },
     "kind": {
       "label": "Art: {name}"
+    },
+    "mode": {
+      "label": "Modus: {name}"
     },
     "effort": {
       "label": "Aufwand: {level}, {filled} von {total}",

@@ -1,6 +1,6 @@
 /*
  * What a Linear card asks to write, in full. LinearWritePreview is the text
- * to read: a ticket's draft, the parts' sub-issues under their parent, or an
+ * to read: a ticket's text, the parts' sub-issues under their parent, or an
  * update's changes, with the lines that a description's change removes and
  * adds marked. It scrolls on its own once it runs long (ScrollBox), so no
  * part or change is cut without a sign of it. LinearTicketForm takes its
@@ -10,6 +10,7 @@
 import { useId } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS } from '../../../../shared/factory-contract';
+import Button from '../../components/ui/Button';
 import { Input, Textarea } from '../../components/ui/Input';
 import { priorityLabel } from '../inbox/inboxLabels';
 import { overLimit } from './askDrafts';
@@ -113,9 +114,21 @@ export function linearTicketLimits(draft: LinearTicketDraft | null) {
   };
 }
 
+/** The line of a ticket's card whose User story changed under the user's own
+ * text. Create waits until the user keeps their text or takes the User
+ * story's, so the ticket never drops that change unseen. */
+export function TicketBehindNotice({ disabled, onKeep, onTakeStory }: { disabled: boolean; onKeep: () => void; onTakeStory: () => void }) {
+  const { t } = useTranslation('factory');
+  return <div role="alert" className="factory-ask__ticket-behind">
+    <p>{t('asks.linear.behind')}</p>
+    <Button size="sm" disabled={disabled} onClick={onKeep}>{t('asks.linear.keepMine')}</Button>
+    <Button size="sm" disabled={disabled} onClick={onTakeStory}>{t('asks.linear.storyText')}</Button>
+  </div>;
+}
+
 /** The ticket's two fields, whose unsaved text every copy of the card shares.
  * While an answer sends, they keep the focus and take no edits. */
-export function LinearTicketForm({ write, draft, edit, disabled, sending, titleTooLong, descriptionTooLong }: {
+export function LinearTicketForm({ write, draft, edit, disabled, sending, titleTooLong, descriptionTooLong, descriptionRequired }: {
   write: LinearTicketWrite;
   draft: LinearTicketDraft;
   edit: (draft: LinearTicketDraft) => void;
@@ -123,6 +136,7 @@ export function LinearTicketForm({ write, draft, edit, disabled, sending, titleT
   sending: boolean;
   titleTooLong: boolean;
   descriptionTooLong: boolean;
+  descriptionRequired?: boolean;
 }) {
   const { t } = useTranslation('factory');
   const id = useId();
@@ -138,7 +152,8 @@ export function LinearTicketForm({ write, draft, edit, disabled, sending, titleT
     {titleTooLong && <p role="alert" id={id + '-title-limit'}>{t('asks.linear.titleLimit', { limit: LINEAR_TITLE_MAX_CHARS })}</p>}
     <label className="grid gap-1">{t('asks.linear.description')}
       <Textarea rows={7} value={draft.description} onChange={description => edit({ title: draft.title, description })}
-        {...field(descriptionTooLong, id + '-description-limit')} />
+        {...field(descriptionTooLong, id + '-description-limit')} required={descriptionRequired}
+        aria-invalid={descriptionTooLong || (descriptionRequired && !draft.description.trim()) || undefined} />
     </label>
     {descriptionTooLong && <p role="alert" id={id + '-description-limit'}>
       {t('asks.linear.descriptionLimit', { limit: LINEAR_DESCRIPTION_MAX_CHARS })}</p>}

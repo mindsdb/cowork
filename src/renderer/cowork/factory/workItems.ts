@@ -1,3 +1,4 @@
+import { normalizeWebUrl } from '../../../shared/external-url';
 import { authFetch, BASE } from '../api';
 import { parseRefusalBody } from '../lib/httpRefusal';
 import {
@@ -57,6 +58,8 @@ export interface WorkItem {
   /** The choice remains in Activity after a later ticket is linked. */
   no_ticket_at?: string | null;
   no_ticket_by?: string | null;
+  /** An earlier approval may already have published the issue in Linear. */
+  ticket_creation_unconfirmed?: boolean;
   origin: SnapshotWorkItemOrigin | null;
   repositories: WorkItemRepository[];
   work_kind: WorkKind | null;
@@ -191,18 +194,53 @@ export function workItemPath(contractPath: ContractPath<`factory/work-items/{wor
   return underBase(contractPath).replace('{work_item_id}', encodeURIComponent(id));
 }
 
+/* A recovery approval must identify the same issue in its label and its link. */
+function linearIssue(value: unknown): SourceLink {
+  const row = record(value);
+  const ref = text(row.ref);
+  const url = normalizeWebUrl(row.url);
+  if (row.provider !== 'linear' || (row.kind !== undefined && row.kind !== 'issue') || !url
+    || /^https:\/\/linear\.app\/[\w-]+\/issue\/([a-z][a-z0-9_]*-[1-9]\d*)(?:[/?#]|$)/i.exec(url)?.[1] !== ref) {
+    throw new MalformedBody();
+  }
+  return { provider: 'linear', ref, url };
+}
+
 export async function readTicketPreview(id: string, signal: AbortSignal): Promise<TicketPreview> {
   const body = record(await send<unknown>(workItemPath(WORK_ITEM_LINEAR_TICKET_PATH, id), { method: 'GET', signal }));
   const card = parseLinearWrite(body.card);
-  if (card?.kind !== 'ticket' || card.published || !card.team.trim()) throw new MalformedBody();
-  return { card, connection: text(body.connection), revision: text(body.revision) };
+  const connection = text(body.connection);
+  const revision = text(body.revision);
+  const existing = body.existing == null ? null : linearIssue(body.existing);
+  if (card?.kind !== 'ticket' || card.published || card.create_unavailable || !card.team.trim()
+    || !card.title.trim() || /[\r\n\u0085\u2028\u2029]/u.test(card.title) || !connection.trim() || !/^[0-9a-f]{64}$/.test(revision)
+    || (existing && !existing.ref.startsWith(card.team + '-'))) throw new MalformedBody();
+  return { card, connection, revision, existing };
 }
 
+/* Allow time to check the issue, write it and start Findings sync. A timeout
+   stops waiting for the response. Only another review may authorize a retry. */
+const TICKET_CONFIRMATION_TIMEOUT_MS = 60_000;
+
 export async function createWorkItemTicket(id: string, ticket: CreateTicket): Promise<TicketCreated> {
-  const body = record(await send<unknown>(workItemPath(WORK_ITEM_LINEAR_TICKET_PATH, id), { method: 'POST', body: JSON.stringify(ticket) }));
-  const source = record(body.source);
-  if (source.provider !== 'linear' || typeof body.findings_sync_started !== 'boolean') throw new MalformedBody();
-  return { source: { provider: 'linear', ref: text(source.ref), url: text(source.url) }, findings_sync_started: body.findings_sync_started };
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(controller.signal.reason);
+    }, TICKET_CONFIRMATION_TIMEOUT_MS);
+  });
+  try {
+    const request = send<unknown>(workItemPath(WORK_ITEM_LINEAR_TICKET_PATH, id), {
+      method: 'POST', body: JSON.stringify(ticket), signal: controller.signal,
+    });
+    const body = record(await Promise.race([request, deadline]));
+    if (typeof body.findings_sync_started !== 'boolean') throw new MalformedBody();
+    return { source: linearIssue(body.source), findings_sync_started: body.findings_sync_started };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function readFindingsSync(id: string, signal?: AbortSignal): Promise<FindingsSyncState> {

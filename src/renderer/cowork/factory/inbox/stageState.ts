@@ -30,7 +30,6 @@ import { HOSTED_HARNESSES, isOneOf, type FlowAgent } from '../../../../shared/fa
 import type { StatusTone } from '../../components/collection/StatusDot';
 import { agentPart, buildsAPart, newestAgentOfStep, workItemAgents } from '../../../../shared/factory-worktree';
 import { holdsAgent, isEndedCard, type AskKind, type FactoryAsk } from '../asks/types';
-import { skippedTicketAt } from '../agentSteps';
 import { flowFor } from '../flow';
 import type { DotState } from '../parts/StateDot';
 import { agentWorks, type InboxAgent, type InboxEntry, type InboxSnapshot } from './inboxModel';
@@ -200,7 +199,7 @@ export function stopApproved(agent: InboxAgent, step: string | null, approved?: 
     or a declared stop the user approved (stopApproved). */
 export function stepAnswered({ item, agents }: Pick<InboxEntry, 'item' | 'agents'>): boolean {
   if (item.agent_step === 'sign_off') return item.done_stage_session !== null;
-  if (item.flow_step === 'start_work' && item.agent_step === 'create_ticket' && skippedTicketAt(item)) return true;
+  if (item.flow_step === 'start_work' && item.agent_step === 'create_ticket' && item.no_ticket_at) return true;
   const newest = newestAgentOfStep(item, agents);
   return !!newest && stopApproved(newest, item.agent_step);
 }

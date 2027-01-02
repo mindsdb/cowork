@@ -331,11 +331,14 @@
     "end": {
       "noReport": "{agent}にまだレポートを送っていません。どちらの場合も{agent}は作業を続けます。",
       "noReportParentEnded": "まだレポートを書いていません。{agent}は終了しているため、レポートは調査結果に入ります。",
+      "noReportCame": "レポートを送らずに作業を終えました。",
       "reported": "レポートを送りました。{agent}は作業を続けます。",
       "reportedParentEnded": "{agent}にレポートを送りました。{agent}は終了しています。",
       "reportInFindings": "レポートは調査結果にあります。",
+      "workedSince": "そのレポートを送った後も作業を続けています。",
       "filesLost": "{count, plural, other {コミットされていないファイル # 件が失われます。}}",
       "moreFiles": "{count, plural, other {ほか # 件}}",
+      "unreadFolders": "{count, plural, other {Cowork はこれらのフォルダーを読み取れませんでした。その中のコミットされていないファイルは失われます。}}",
       "endsWhen": "{agent}が受け取ると終了します。",
       "endsWhenInFindings": "レポートが調査結果に入ると終了します。",
       "now": "レポートなしで今すぐ終了",
@@ -347,6 +350,7 @@
       "start": "セッションを開始",
       "starting": "開始しています…",
       "retry": "再試行",
+      "discard": "破棄",
       "what": "何をさせますか？",
       "toolbar": "選択したテキスト",
       "copying": "ブランチをコピーしています",
@@ -363,6 +367,7 @@
       "gitFailed": "Git がブランチをコピーできませんでした。以下の問題を解決してから、再試行してください。",
       "noteTooLong": "{max, number} 文字以内に短くしてください。",
       "passageTooLong": "選択範囲が長すぎます。選択するテキストを減らしてください。",
+      "writerUnread": "これを書いたエージェントを確認できませんでした。もう一度お試しください。",
       "started": {
         "copy": "{session}は{agent}の会話から始まりました。",
         "selection": "{session}は、選択したテキストと{agent}の調査結果から始まりました。{agent}の会話は含まれません。",
@@ -378,6 +383,7 @@
         "start_request_conflict": "セッションを開始できませんでした。もう一度お試しください。",
         "unsupported_pick": "{agent}の実行環境はこのモデルまたは推論の強度に対応していません。別のものを選んでください。",
         "unknown_session": "{agent}はもう存在しません。",
+        "no_agent": "この作業項目には、セッションの開始元になるエージェントがありません。",
         "failed": "セッションを開始できませんでした。もう一度お試しください。"
       }
     }

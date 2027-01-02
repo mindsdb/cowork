@@ -467,7 +467,7 @@
     "rightHalf": "智能体、调查结果和详细信息",
     "waits": "需要你处理的事项",
     "findingsFailed": "无法加载此工作项的调查结果。",
-    "descriptionFailed": "无法加载描述的历史记录。",
+    "descriptionFailed": "无法加载用户故事的历史记录。",
     "loadError": "无法加载此工作项。",
     "activityFailed": "无法加载此工作项的动态。",
     "detailsSummary": "ID、来源、仓库、部分",
@@ -475,7 +475,7 @@
       "todo": "待办"
     },
     "cards": {
-      "description": "描述",
+      "description": "用户故事",
       "findings": "调查结果",
       "properties": "属性",
       "stages": "阶段",
@@ -525,7 +525,7 @@
         "agents": "智能体",
         "findings": "调查结果",
         "comments": "评论",
-        "description": "描述"
+        "description": "用户故事"
       },
       "today": "今天",
       "empty": "这里还没有内容。",
@@ -541,9 +541,9 @@
       "youPausedAnAgent": "你暂停了某个智能体",
       "endedWithoutHandoff": "{agent} 已结束，未进行交接",
       "wrote": "{agent} 写了 {title}",
-      "description": "{agent} 为描述添加了备注",
+      "description": "{agent} 更新了用户故事",
       "commented": "你评论了 {title}",
-      "commentedOnDescription": "你评论了描述",
+      "commentedOnDescription": "你评论了用户故事",
       "commentedOnPage": "你评论了一个页面",
       "youCommented": "你发表了评论",
       "created": "你创建了此工作项",
@@ -563,7 +563,7 @@
       }
     },
     "description": {
-      "none": "还没有描述。"
+      "none": "还没有用户故事。"
     },
     "controls": {
       "notOpen": "此工作项不在进行中。",
@@ -656,7 +656,9 @@
         "start_work": "“规划”会阅读工作项，并起草一份计划供你签核。",
         "pr_review": "“PR 审查”会阅读该拉取请求，并起草一份审查意见供你签核。",
         "review": "“审查”会阅读你的拉取请求，并起草一份修复计划供你签核。"
-      }
+      },
+      "notes": "协调员的备注",
+      "notesReading": "这是协调员的理解，不是你的原话。"
     },
     "planLine": {
       "approved": "{agent} 还没有收到你对计划的批准。",

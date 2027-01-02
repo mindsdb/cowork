@@ -80,7 +80,7 @@ import { isRowStartKey } from '../asks/AskRow';
 import { focusAsk } from '../asks/focusAsk';
 import { StageAnswerContext, type StageAnswer } from '../asks/stageAnswer';
 import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
-import { StageStartContext } from '../asks/stageStart';
+import { StageStartContext, TicketStartContext } from '../asks/stageStart';
 import { StateDot } from '../parts';
 import { PauseStopButton } from '../PauseStopButton';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
@@ -201,8 +201,10 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
       {cardsSlot === undefined ? <div className="factory-stage-row" data-mode="none">{cards}</div> : cardsSlot && createPortal(cards, cardsSlot)}
     </>;
   }
-  const ticketChoice = !shownStart && (view.mode === 'resting' || view.mode === 'needs_you' || view.mode === 'working')
+  /* Keep the same composer mounted while its Start checks run. */
+  const ticketStart = view.mode === 'resting' || view.mode === 'needs_you' || view.mode === 'working'
     ? ticketHandOff(entry, view.agent, events) : null;
+  const ticketChoice = !shownStart ? ticketStart : null;
   const stage = agentTitle(t, view.agent);
   /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
   const { parts } = entry.progress;
@@ -318,7 +320,9 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   const cards = <div className={view.mode === 'handoff' && !stageLine ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
     <StageAnswerContext.Provider value={stageAnswer}>
       <StageLineContext.Provider value={stageLine}>
-        <StageStartContext.Provider value={cardsStart}>{answers}</StageStartContext.Provider>
+        <StageStartContext.Provider value={cardsStart}>
+          <TicketStartContext.Provider value={ticketStart?.ask ?? null}>{answers}</TicketStartContext.Provider>
+        </StageStartContext.Provider>
       </StageLineContext.Provider>
     </StageAnswerContext.Provider>
   </div>;
@@ -382,11 +386,11 @@ function ticketHandOff({ item, asks }: InboxEntry, agent: InboxAgent, events: re
   const choice = skippedTicketAt(item);
   const signOff = item.start_sign_off;
   if (!choice || agent.flow_agent !== 'start_work' || signOff?.session_id !== agent.session_id || signOff.linear_ticket_due) return null;
-  const next = asks.find(ask => ask.kind === 'next_agent' && ask.state === 'open' && ask.session_id === agent.session_id
-    && ask.handoff?.kind === 'next' && !ask.handoff.redo_of && !ask.handoff.sent_back)?.proposal?.flow_agent;
-  if (!next) return null;
+  const offer = asks.find(ask => ask.kind === 'next_agent' && ask.state === 'open' && ask.session_id === agent.session_id
+    && ask.handoff?.kind === 'next' && !ask.handoff.redo_of && !ask.handoff.sent_back);
+  if (!offer?.proposal) return null;
   const signed = signedOffAt(events, agent.session_id);
-  return signed && Date.parse(signed) <= Date.parse(choice) ? { signed, choice, next } : null;
+  return signed && Date.parse(signed) <= Date.parse(choice) ? { signed, choice, next: offer.proposal.flow_agent, ask: offer } : null;
 }
 
 function TicketSteps({ stage, signed, choice, next }: { stage: string; signed: string; choice: string; next: FlowAgent }) {

@@ -167,10 +167,12 @@
         "pr_review": "Iniciar revisión de PR"
       },
       "draftPr": "Abrir PR en borrador",
-      "linearTicket": "Ver borrador del ticket",
+      "linearTicket": "Dar el visto bueno y ver el borrador del ticket",
       "postReview": "Publicar revisión"
     },
     "signOffStarts": "Dar el visto bueno a {agent} e iniciar {next}",
+    "replacesEdit": "La historia de usuario cambió mientras {agent} trabajaba. Al dar el visto bueno, la reemplazas por el plan, y esa versión se conserva en Versiones.",
+    "storyUnsaved": "Tu edición de la historia de usuario no está guardada, así que Cowork no envió nada. Abre la historia de usuario para ver el motivo y vuelve a intentarlo.",
     "nextPicks": "Selección de {agent}: {picks}",
     "nextPicksTitle": "Selección de {agent}",
     "stopHere": {
@@ -428,11 +430,16 @@
         "update": "Actualizar el ticket"
       },
       "edit": "Editar el borrador",
-      "agentDraft": "Usar el borrador del agente",
+      "storyText": "Usar el texto de la historia de usuario",
+      "keepMine": "Conservar mi texto",
+      "behind": "La historia de usuario cambió mientras editabas y tu texto no incluye ese cambio. Elige el texto del ticket.",
       "title": "Título",
       "titleLimit": "Usa {limit, number} caracteres como máximo en el título.",
       "description": "Descripción",
       "descriptionLimit": "Usa {limit, number} caracteres como máximo en la descripción.",
+      "savesToStory": "Lo que edites en la descripción se guarda en la historia de usuario.",
+      "replacesStory": "Lo que edites en la descripción reemplaza toda la historia de usuario.",
+      "storyEmpty": "La historia de usuario está vacía. Añade su texto aquí o en la página del elemento de trabajo.",
       "status": "Estado",
       "relation": "Relación",
       "relations": {
@@ -454,16 +461,28 @@
       "later": {
         "heading": "¿Crear un ticket en Linear?",
         "connection": "Conexión · {connection}",
-        "share": "Cuando crees el ticket, quienes puedan verlo en Linear también podrán ver los Hallazgos actuales. Los cambios futuros se sincronizarán en ambos sentidos, incluidos los de los agentes y la Biblioteca.",
+        "unconfirmed": "Creación anterior sin confirmar",
+        "review": "Revisar ticket de Linear",
+        "link": "Vincular y sincronizar Hallazgos",
+        "update": "Actualizar y vincular",
+        "unchanged": "Vincular {issue} sin cambiar el título ni la descripción.",
+        "replaceTitle": "Sustituir el título de {issue}.",
+        "replaceDescription": "Sustituir la descripción de {issue}.",
+        "replaceBoth": "Sustituir el título y la descripción de {issue}.",
+        "current": "Texto actual en Linear",
+        "share": "Quienes puedan ver el ticket en Linear también podrán ver los Hallazgos actuales. Los cambios futuros se sincronizarán en ambos sentidos, incluidos los de los agentes y la Biblioteca.",
+        "findings": "Los cambios que hagas aquí no afectarán a la historia de usuario. Editar el ticket no elimina texto de Hallazgos, que aún puede incluir el plan original. Para revisarlo antes, cancela y abre Hallazgos encima de Propiedades.",
+        "recovery": "Revisa la conexión original y el equipo de Linear en las Conexiones de este proyecto. Comprueba en Linear si el ticket ha cambiado de equipo o si ahora depende de un ticket principal.",
+        "unavailable": "No puedes crear ni vincular un ticket de Linear para este elemento de trabajo.",
+        "loadFailed": "Cowork no ha podido cargar la vista previa del ticket. Cierra esta tarjeta y vuelve a intentarlo.",
+        "failed": "Cowork no ha podido confirmar el resultado. Comprueba si el ticket ya existe en Linear antes de volver a intentarlo. Cierra esta tarjeta para iniciar una nueva revisión.",
         "stale": "El borrador o el destino ha cambiado. Cierra esta tarjeta y revisa la versión más reciente.",
-        "unavailable": "No puedes crear un ticket de Linear para este elemento de trabajo.",
         "setup": "Revisa la cuenta y el equipo de Linear en las Conexiones de este proyecto.",
-        "loadFailed": "Cowork no ha podido cargar el borrador aprobado. Cierra esta tarjeta y vuelve a intentarlo.",
-        "failed": "Cowork no ha podido confirmar la creación. Comprueba si el ticket existe en Linear antes de volver a intentarlo.",
         "syncFailed": "El ticket está vinculado. Comprueba el estado de la sincronización en Hallazgos."
       },
       "refusals": {
-        "linear_changed": "Esta tarjeta está desactualizada. Pídele al agente que muestre el último borrador.",
+        "linear_changed": "Esta tarjeta está desactualizada. Pídele al agente que te muestre el último borrador.",
+        "ticket_changed": "Esta tarjeta estaba desactualizada, así que no se creó ningún ticket. Si la historia de usuario cambió, la tarjeta ya muestra su nuevo texto: revísalo y vuelve a intentarlo. Si nada cambió en la tarjeta, elige «Cancelar» y luego pídele al agente que vuelva a mostrarla.",
         "linear_text_refused": "Cowork no puede enviar este texto a Linear. Acórtalo o quita todo lo que parezca una contraseña o una clave de acceso, y vuelve a intentarlo."
       }
     },
@@ -646,12 +665,12 @@
       "fileRefused": "Cowork no puede escribir en el archivo de este hallazgo. Abre el hallazgo para revisarlo."
     },
     "draftRefusals": {
-      "page_file_not_text": "El archivo de la descripción de este elemento de trabajo no es texto UTF-8 válido, así que Dar el visto bueno no puede añadirle el borrador. Corrige o reemplaza el archivo y vuelve a dar el visto bueno.",
-      "page_file_link": "El archivo de la descripción de este elemento de trabajo es un enlace simbólico, así que Dar el visto bueno no puede añadirle el borrador. Reemplaza el enlace por el archivo y vuelve a dar el visto bueno.",
-      "page_file_too_large": "El archivo de la descripción de este elemento de trabajo supera los {limit} MB, así que Dar el visto bueno no puede añadirle el borrador. Acorta la descripción y vuelve a dar el visto bueno.",
-      "invalid_argument": "Con el borrador añadido, la descripción de este elemento de trabajo superaría los {limit} MB, así que Dar el visto bueno no puede añadirle el borrador. Acorta la descripción y vuelve a dar el visto bueno, o devuelve el borrador para recibir uno más corto.",
-      "page_file_unreadable": "Cowork no puede leer el archivo de la descripción de este elemento de trabajo, así que Dar el visto bueno no puede añadirle el borrador. Corrige los permisos del archivo o reemplázalo y vuelve a dar el visto bueno.",
-      "not_found": "Este elemento de trabajo no tiene página de descripción, así que Dar el visto bueno no puede añadirle el borrador. Copia el borrador y empieza con él un nuevo elemento de trabajo."
+      "page_file_not_text": "El archivo de la historia de usuario no es texto UTF-8 válido, así que Cowork no puede guardar este texto en él. Corrige o reemplaza el archivo y vuelve a intentarlo.",
+      "page_file_link": "El archivo de la historia de usuario es un enlace simbólico, así que Cowork no puede guardar este texto en él. Reemplaza el enlace por el archivo y vuelve a intentarlo.",
+      "page_file_too_large": "El archivo de la historia de usuario supera los {limit} MB, así que Cowork no puede guardar este texto en él. Acorta la historia de usuario y vuelve a intentarlo.",
+      "invalid_argument": "Con este texto, la historia de usuario superaría los {limit} MB, así que Cowork no puede guardarlo. Acorta el texto, o devuelve el plan para recibir uno más corto, y vuelve a intentarlo.",
+      "page_file_unreadable": "Cowork no puede leer el archivo de la historia de usuario, así que no puede guardar este texto en él. Corrige los permisos del archivo o reemplázalo y vuelve a intentarlo.",
+      "not_found": "Este elemento de trabajo no tiene historia de usuario, así que Cowork no puede guardar este texto. Copia el texto y empieza con él un nuevo elemento de trabajo."
     },
     "anton": {
       "asks": "Anton pregunta: {question}",
@@ -1502,6 +1521,9 @@
     },
     "kind": {
       "label": "Tipo: {name}"
+    },
+    "mode": {
+      "label": "Modo: {name}"
     },
     "effort": {
       "label": "Esfuerzo: {level}, {filled} de {total}",

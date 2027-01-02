@@ -692,6 +692,40 @@ body[data-skin="normal"][data-theme="dark"] .factory-ask :is(.factory-ask__plan-
 :is(.factory-ask, .factory-ask-row) .factory-ask__plan-input-state[data-over] { color: var(--danger-text); }
 .factory-ask-row .factory-ask__plan-input-state { flex: none; white-space: nowrap; }
 
+/* The ticketless hand-off stays in the rows list so the running Start
+   keeps its owner. The list already draws the card's border and surface. */
+.factory-ask-rows:has(> .factory-ask-rows__list > :only-child .factory-ask--ticket-start) > .factory-ask-rows__head { display: none; }
+.factory-ask--ticket-start { border: 0; background: none; container: ticket-start / inline-size; }
+.factory-ask--ticket-start > .code-decision-tray { padding: 14px 16px; max-height: none; overflow: visible; }
+.factory-ask--ticket-start .factory-ask__body { flex-basis: 100%; gap: 4px; }
+.factory-ask--ticket-start .factory-ask__summary { max-height: 8rem; }
+.factory-ask--ticket-start .factory-ask__rest { margin-top: 10px; }
+.factory-ticket-start { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.factory-ticket-start > .factory-launch-checks:empty { position: absolute; }
+.factory-ticket-start [data-factory-branch] > .flex-col {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+}
+.factory-ticket-start [data-factory-branch] > .flex-col > label { font: 400 12px/1.45 var(--font-sans); color: var(--ink-3); margin: 0; }
+.factory-ticket-start [data-factory-branch] > .flex-col > input { height: 30px; min-width: 0; font-size: 11.5px; }
+.factory-ticket-start [data-factory-branch] > .flex-col > p { grid-column: 1 / -1; }
+.factory-ticket-start .factory-launch-checks__passed { color: var(--ink-3); font-size: 12px; }
+.factory-ticket-start__prompt > summary { width: fit-content; color: var(--ink-2); font-size: 12px; cursor: pointer; }
+.factory-ticket-start__prompt .factory-handoff__line { margin-top: 6px; }
+.factory-ticket-start__prompt label { min-width: 0; }
+.factory-ticket-start .factory-wi-prepared__foot { flex-wrap: wrap; align-items: center; }
+.factory-ticket-start .factory-wi-prepared__line { flex-basis: 10rem; }
+@container ticket-start (max-width: 418px) {
+  .factory-ticket-start :is(.factory-wi-prepared__rows, .factory-wi-repos-row, [data-factory-branch] > .flex-col) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+  }
+  .factory-ticket-start :is(.factory-wi-prepared__label, .factory-wi-repos-row__label) { height: auto; }
+}
+
 /* The plan as one line (WI-Linear-a5, H-Review and R14-AgentTerm): what is
    ready over the plan's first line and the wait, with Open the plan and
    Approve plan at the right, which wrap under the text on a narrow card. */
@@ -1068,6 +1102,20 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-line > :not(.factory-ask-line__controls) { flex-basis: 100%; margin: 0; text-align: end; }
 .factory-ask-line__controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; min-width: 0; max-width: 100%; outline: none; }
 .factory-ask-line__error { color: var(--danger-text); font-size: 12px; }
+
+/* The line under Plan's sign-off that says the User story changed while Plan
+   worked, so the signed plan replaces that version: at the right, under the
+   buttons it speaks of, on the card, its row, the stage line and Details.
+   Stop here's confirm reads it as one of its lines. */
+.factory-ask__replaces-edit { margin: 0; color: var(--warning-text); font-size: 12.5px; line-height: 1.5; }
+.factory-ask > .factory-ask__replaces-edit { padding: 0 14px 12px; text-align: end; }
+.factory-ask.factory-ask--details > .factory-ask__replaces-edit { padding: 0 16px 12px; background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
+.factory-ask-row__supplement > .factory-ask__replaces-edit { padding-inline-start: 25px; text-align: end; }
+
+/* A ticket's card whose User story changed under the user's text: what
+   changed, and the two answers that let Create go on. */
+.factory-ask__ticket-behind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.factory-ask__ticket-behind > p { flex-basis: 100%; margin: 0; color: var(--warning-text); font-size: 12.5px; line-height: 1.5; }
 
 .factory-ask__next-picks-popup .factory-picks-panel__rule {
   width: 100%;

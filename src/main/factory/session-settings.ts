@@ -66,7 +66,8 @@
  * - permissions: `mcp__cowork__*` allowed, a Read rule for each folder the
  *   launch answer names for reading (readFolderRule()), the ask rules of
  *   ask-rules.ts (claudeAsks()), and no deny rule but the two that stand in
- *   for the send gate. Permission arrays merge with the user's own, and an
+ *   for the send gate and a sub-session's for its parent's folders
+ *   (refusedEditRules()). Permission arrays merge with the user's own, and an
  *   ask rule wins over any allow rule. A writer,
  *   once the user approved its plan or the split plan that started a Build
  *   part, also gets an `Edit` allow for each of its worktrees and four ask
@@ -273,14 +274,38 @@ const READ_RULE_PATH_SPECIALS = /[*?[\]{}()\\\r\n]/;
    backslashes: a rule for it could grant more or less than the folder, so
    none goes in, and the agent asks before it reads there. */
 export function readFolderRule(folder: string): string | null {
-  return folderRule('Read', folder);
-}
-
-function folderRule(tool: 'Read' | 'Edit', folder: string): string | null {
   const path = folder.replace(/^\/+/, '').replace(/\/+$/, '');
   /* The root itself would name the whole disk. */
   if (!folder.startsWith('/') || path === '' || READ_RULE_PATH_SPECIALS.test(folder)) return null;
-  return `${tool}(//${path}/**)`;
+  return `Read(//${path}/**)`;
+}
+
+/* What a path holds that a rule can't take as plain text: the characters a
+   gitignore pattern reads as something else, the parentheses that close the
+   rule, the comma between rules on a command line, a control character, and
+   the space that ends a name, which gitignore drops. */
+const REFUSED_PATH_SPECIALS = /[*?[\]{}()\\!#,\p{Cc}]| (?=\/|$)/gu;
+
+/* A path as a rule spells it. Claude Code matches `C:\w` as `/c/w`. */
+function rulePath(path: string): string {
+  if (path.startsWith('/')) return path;
+  return path.replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`).replaceAll('\\', '/');
+}
+
+/* The deny rules that refuse the agent's edits inside each of `folders`,
+   named by its real path. `?`, any one character but `/`, stands in for each
+   character REFUSED_PATH_SPECIALS names, so no folder goes without its rule,
+   and no rule reaches the folders above it, where the agent's own may be: an
+   ask rule may name one of those (askPattern()), since that costs only an
+   ask. The root gets none, since its rule would refuse every edit. */
+export async function refusedEditRules(
+  folders: readonly string[], readRealPath: (folder: string) => Promise<string> = realpath,
+): Promise<readonly string[]> {
+  const rules = await Promise.all(folders.map(async (folder) => {
+    const path = rulePath(await realPathOfNearest(folder, readRealPath)).replace(REFUSED_PATH_SPECIALS, '?').replace(/^\/+|\/+$/g, '');
+    return path === '' ? [] : [`${RULE_TOOL}(//${path}/**)`];
+  }));
+  return [...new Set(rules.flat())];
 }
 
 /* The sidecar listens on loopback only (SERVER_HOST in server-process.ts). */
@@ -362,7 +387,8 @@ export interface SessionSettings {
   readonly permissions: {
     readonly allow: readonly string[];
     readonly ask: readonly string[];
-    /* SEND_TOOLS where the send gate can't hold, else absent. */
+    /* SEND_TOOLS where the send gate can't hold, and the input's
+       refusedEdits. Absent with neither. */
     readonly deny?: readonly string[];
   };
   readonly env: Readonly<Record<string, string>>;
@@ -423,10 +449,10 @@ export interface SessionSettingsInput {
   /* The folders the agent reads and never writes, as the go's or the
      relaunch's answer names them (GoCheckPick.read_folders). */
   readonly readFolders: readonly string[];
-  /* The folders the agent's edits are refused in: a sub-session's parent's
+  /* refusedEditRules() of a sub-session's parent's folders
      (SubSessionLaunch.parent_folders), whose files its copy of the parent's
-     conversation still names. */
-  readonly refusedFolders: readonly string[];
+     conversation still names. The launch's arguments take the same rules. */
+  readonly refusedEdits: readonly string[];
 }
 
 /* POSIX single quotes, so a path with a space or quote stays one word when
@@ -490,7 +516,7 @@ function telemetryEnv(telemetry: SessionTelemetry): Record<string, string> {
 export function buildSessionSettings(input: SessionSettingsInput): SessionSettings {
   const deny = [
     ...(input.sendGateHolds ? [] : SEND_TOOLS),
-    ...input.refusedFolders.flatMap((folder) => folderRule('Edit', folder) ?? []),
+    ...input.refusedEdits,
   ];
   const command = hookCommand(input.accountHome, input.sessionFolder);
   const atLeast = (minimum: string) => input.claudeVersion !== null && claudeCodeAtLeast(input.claudeVersion, minimum);

@@ -331,11 +331,14 @@
     "end": {
       "noReport": "Non ha ancora inviato un rapporto a {agent}. {agent} continua a lavorare in ogni caso.",
       "noReportParentEnded": "Non ha ancora scritto un rapporto. {agent} è terminato, quindi il rapporto va nei risultati.",
+      "noReportCame": "Ha finito senza inviare un rapporto.",
       "reported": "Ha inviato il suo rapporto. {agent} continua a lavorare.",
       "reportedParentEnded": "Ha inviato il suo rapporto a {agent}. {agent} è terminato.",
       "reportInFindings": "Il suo rapporto è nei risultati.",
+      "workedSince": "Ha continuato a lavorare dopo aver inviato quel rapporto.",
       "filesLost": "{count, plural, one {# file senza commit andrà perso.} other {# file senza commit andranno persi.}}",
       "moreFiles": "{count, plural, one {e # altro} other {e altri #}}",
+      "unreadFolders": "{count, plural, one {Cowork non è riuscito a leggere questa cartella. I file senza commit al suo interno andranno persi.} other {Cowork non è riuscito a leggere queste cartelle. I file senza commit al loro interno andranno persi.}}",
       "endsWhen": "Termina quando {agent} lo riceve.",
       "endsWhenInFindings": "Termina quando il rapporto è nei risultati.",
       "now": "Termina ora senza rapporto",
@@ -347,6 +350,7 @@
       "start": "Avvia sessione",
       "starting": "Avvio…",
       "retry": "Riprova",
+      "discard": "Scarta",
       "what": "Che cosa deve fare?",
       "toolbar": "Testo selezionato",
       "copying": "Copia del branch",
@@ -363,6 +367,7 @@
       "gitFailed": "Git non è riuscito a copiare il branch. Risolvi il problema qui sotto, poi riprova.",
       "noteTooLong": "Accorcia il testo a {max, number} caratteri o meno.",
       "passageTooLong": "La selezione è troppo lunga. Seleziona meno testo.",
+      "writerUnread": "Impossibile verificare quale agente ha scritto questo testo. Riprova.",
       "started": {
         "copy": "{session} è partita dalla conversazione di {agent}.",
         "selection": "{session} è partita dalla tua selezione e dai risultati di {agent}, senza la conversazione di {agent}.",
@@ -378,6 +383,7 @@
         "start_request_conflict": "Impossibile avviare la sessione. Riprova.",
         "unsupported_pick": "L’ambiente di {agent} non supporta questo modello o livello di impegno. Scegline un altro.",
         "unknown_session": "{agent} non è più qui.",
+        "no_agent": "Questo elemento di lavoro non ha un agente da cui avviare una sessione.",
         "failed": "Impossibile avviare la sessione. Riprova."
       }
     }

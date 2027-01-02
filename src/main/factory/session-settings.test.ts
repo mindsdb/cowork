@@ -34,6 +34,7 @@ import {
   readFolderRule,
   sendGateCommand,
   realPathOfNearest,
+  refusedEditRules,
   worktreeEditRules,
   type SessionSettingsInput,
 } from './session-settings';
@@ -72,7 +73,7 @@ function input(overrides: Partial<SessionSettingsInput> = {}): SessionSettingsIn
     askFirst: false,
     editRules: NO_EDIT_RULES,
     readFolders: [],
-    refusedFolders: [],
+    refusedEdits: [],
     ...overrides,
   };
 }
@@ -84,10 +85,25 @@ function shellWords(command: string): string[] {
 
 describe('buildSessionSettings', () => {
   it("refuses a sub-session's edits in its parent's folders, beside the send tools where the gate can't hold", () => {
-    const folders = { refusedFolders: ['/w/parent', '/', '/w/a*b'] };
-    expect(buildSessionSettings(input(folders)).permissions.deny).toEqual(['Edit(//w/parent/**)']);
-    expect(buildSessionSettings(input({ ...folders, sendGateHolds: false })).permissions.deny).toEqual([...SEND_TOOLS, 'Edit(//w/parent/**)']);
+    const refusedEdits = ['Edit(//w/parent/**)'];
+    expect(buildSessionSettings(input({ refusedEdits })).permissions.deny).toEqual(refusedEdits);
+    expect(buildSessionSettings(input({ refusedEdits, sendGateHolds: false })).permissions.deny).toEqual([...SEND_TOOLS, ...refusedEdits]);
     expect(buildSessionSettings(input()).permissions).not.toHaveProperty('deny');
+  });
+
+  /* A rule that named the folder above a hard name would refuse the
+     sub-session's own folder beside it, and one for the root every edit. */
+  it('names every refused folder, whatever its path holds, and never a folder above it', async () => {
+    const asIs = async (folder: string) => folder;
+    expect(await refusedEditRules([
+      '/w/parent', '/w/a*b', '/w/Code [old]/app (2), v{1}', '/w/#c!/d\\e', '/w/ends /in space ', '/w/line\nbreak', '/', '/w/parent/',
+      'C:\\Users\\me\\app',
+    ], asIs)).toEqual([
+      'Edit(//w/parent/**)', 'Edit(//w/a?b/**)', 'Edit(//w/Code ?old?/app ?2?? v?1?/**)', 'Edit(//w/?c?/d?e/**)', 'Edit(//w/ends?/in space?/**)',
+      'Edit(//w/line?break/**)', 'Edit(//c/Users/me/app/**)',
+    ]);
+    expect(await refusedEditRules(['/link/app'], async () => '/real/app')).toEqual(['Edit(//real/app/**)']);
+    expect(await refusedEditRules([])).toEqual([]);
   });
 
   it('runs the cowork-hook shim on every event, with the timeouts and the PermissionRequest status line', () => {

@@ -19,6 +19,7 @@ import type { FactorySendQueueBridge, ReturnedText, SendHoldReason, SendQueueSna
 import { HubUsageContext, type HubUsageContextValue } from '../../lib/hubUsageContext';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { useSessionEvents, type SessionEvents } from '../agent/useSessionEvents';
+import { captureSelection } from '../capture/captureSelection';
 import { readCloseCheck } from '../agents/agentsRequests';
 import type { FactoryAsk } from '../asks/types';
 import { followFactoryEvents } from '../followFactoryEvents';
@@ -1408,6 +1409,15 @@ describe('with a running coordinator', () => {
     expect(model).toBeDisabled();
     expect(model).toHaveTextContent('Opus 5.5');
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
+  });
+
+  it('links a quote taken from its messages back to it', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, replies: [reply] });
+    render(<div data-factory-key-view=""><CoordinatorPanel {...props} /></div>);
+    window.getSelection()!.selectAllChildren(await screen.findByText('Two items wait on review.'));
+    expect(captureSelection()).toEqual({
+      quote: 'Two items wait on review.', origin: { page_id: null, session_id: 'coord-1', url: null, line: null }, sourceLabel: 'From Coordinator’s chat',
+    });
   });
 
   it("draws its picks as Cowork's own composer pills", async () => {

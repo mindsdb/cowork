@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useMemo, useState } from 'react';
 import { authFetch } from '../../api';
+import { host } from '../../../platform/host';
 import type { RepositoryResource } from '../../code/api';
 import { FactoryKeysHost } from '../keys/FactoryKeysHost';
 import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
@@ -47,11 +48,17 @@ describe('creating a skipped Linear ticket', () => {
   const url = 'http://localhost/api/v1/factory/work-items/' + choice.id + '/linear-ticket';
   const source = { provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' } as const;
   const card = { kind: 'ticket', team: 'NW', team_name: 'Northwind', priority: 2, title: 'Fix login', description: 'The signed draft.' };
-  const preview = { revision: 'a'.repeat(64), connection: 'Northwind Linear', card };
+  const preview = { revision: 'a'.repeat(64), connection: 'Northwind Linear', card: { ...card, story_version: 2 } };
+  const uncertain = { ...choice, ticket_creation_unconfirmed: true };
+  const recovered = { ...preview, existing: source, card: { ...card, title: 'Live title', description: 'A teammate’s edit.' } };
+  const success = { source, findings_sync_started: true };
+  const review = { name: 'Review Linear ticket' };
+  const link = { name: 'Link and sync Findings' };
+  const update = { name: 'Update and link' };
   const create = { name: 'Create the ticket' };
-  const open = async () => {
-    await userEvent.click(screen.getByRole('button', create));
-    return within(await screen.findByRole('dialog', { name: 'Create a Linear ticket?' }));
+  const open = async (action = create) => {
+    await userEvent.click(screen.getByRole('button', action));
+    return within(await screen.findByRole('dialog'));
   };
 
   it('keeps a GitHub issue visible, and the eventual Linear link takes precedence over No ticket', () => {
@@ -78,11 +85,204 @@ describe('creating a skipped Linear ticket', () => {
     expect(authFetch).not.toHaveBeenCalled();
   });
 
-  it('previews the signed draft, destination, and Findings audience, then cancels without writing', async () => {
+  it('shows a prior unconfirmed creation even to a reader and clears it once linked', () => {
+    const { rerender } = render(<WorkItemProperties item={uncertain} isOwner={false} />);
+    expect(screen.getByText('Earlier creation unconfirmed')).toBeVisible();
+    expect(screen.queryByText('No ticket')).toBeNull();
+    expect(screen.queryByRole('button', review)).toBeNull();
+    rerender(<WorkItemProperties item={uncertain} />);
+    expect(screen.getByRole('button', review)).toBeEnabled();
+    expect(screen.queryByRole('button', create)).toBeNull();
+    rerender(<WorkItemProperties item={{ ...uncertain, sources: [source] }} />);
+    expect(screen.getByRole('link', { name: source.ref })).toHaveAttribute('href', source.url);
+    expect(screen.queryByText('Earlier creation unconfirmed')).toBeNull();
+    expect(screen.queryByRole('button', review)).toBeNull();
+    expect(authFetch).not.toHaveBeenCalled();
+  });
+
+  it('names the recovered ticket and links it untouched after an edit is reverted', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(recovered)).mockResolvedValueOnce(Response.json(success));
+    render(<WorkItemProperties item={uncertain} />);
+    const dialog = await open(review);
+    expect(await dialog.findByRole('link', { name: source.ref })).toHaveAttribute('href', source.url);
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(review.name);
+    expect(dialog.queryByRole('button', create)).toBeNull();
+    fireEvent.keyDown(dialog.getByRole('link'), { key: 'Enter', ctrlKey: true });
+    expect(authFetch).toHaveBeenCalledTimes(1);
+    expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue(recovered.card.title);
+    const description = dialog.getByRole('textbox', { name: 'Description' });
+    expect(description).toHaveValue(recovered.card.description);
+    fireEvent.change(description, { target: { value: 'New words' } });
+    expect(dialog.getByRole('button', update)).toHaveAccessibleDescription(/Replace the description of NW-128/);
+    fireEvent.change(description, { target: { value: recovered.card.description } });
+    expect(dialog.getByRole('button', link)).toHaveAccessibleDescription(/Link NW-128 without changing its title or description.*existing Findings.*sync both ways/);
+    await userEvent.click(dialog.getByRole('button', link));
+    await closed();
+    expect(authFetch).toHaveBeenCalledTimes(2);
+    expect(authFetch).toHaveBeenLastCalledWith(url, expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ operation: 'link', revision: recovered.revision, title: recovered.card.title,
+        description: recovered.card.description, sync_findings: true }),
+    }));
+    expect(screen.queryByText('Earlier creation unconfirmed')).toBeNull();
+  });
+
+  it('lists only the changed fields, shows their previous text and requires explicit update consent', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(recovered)).mockResolvedValueOnce(Response.json(success));
+    render(<WorkItemProperties item={choice} />);
+    const dialog = await open();
+    const title = await dialog.findByRole('textbox', { name: 'Title' });
+    fireEvent.change(title, { target: { value: 'New title' } });
+    expect(dialog.getByRole('status')).toHaveTextContent('Replace the title of NW-128.');
+    expect(dialog.queryByRole('button', link)).toBeNull();
+    await userEvent.click(dialog.getByText('Current text in Linear'));
+    expect(dialog.getByText(recovered.card.title)).toBeVisible();
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Description' }), { target: { value: 'New description' } });
+    expect(dialog.getByText(recovered.card.description, { selector: 'p' })).toBeVisible();
+    expect(dialog.getByRole('button', update)).toHaveAccessibleDescription(/Replace the title and description of NW-128.*existing Findings.*original plan/);
+    await userEvent.click(dialog.getByRole('button', update));
+    await closed();
+    expect(authFetch).toHaveBeenCalledTimes(2);
+    expect(authFetch).toHaveBeenLastCalledWith(url, expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ operation: 'update', revision: recovered.revision, title: 'New title',
+        description: 'New description', sync_findings: true }),
+    }));
+  });
+
+  it('cancels recovery without writing and requires another review after a teammate edit', async () => {
+    const latest = { ...recovered, revision: 'b'.repeat(64), card: { ...recovered.card, title: 'Latest in Linear' } };
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(recovered)).mockResolvedValueOnce(Response.json(recovered))
+      .mockResolvedValueOnce(Response.json({ detail: 'linear_changed' }, { status: 409 })).mockResolvedValueOnce(Response.json(latest));
+    render(<WorkItemProperties item={uncertain} />);
+    const first = await open(review);
+    fireEvent.change(await first.findByRole('textbox', { name: 'Title' }), { target: { value: 'Discard' } });
+    await userEvent.click(first.getByRole('button', { name: 'Cancel' }));
+    await closed();
+    expect(authFetch).toHaveBeenCalledExactlyOnceWith(url, expect.objectContaining({ method: 'GET' }));
+    const second = await open(review);
+    await userEvent.click(await second.findByRole('button', link));
+    expect(await second.findByRole('alert')).toHaveTextContent(/review the latest version/);
+    fireEvent.change(second.getByRole('textbox', { name: 'Title' }), { target: { value: 'Stale' } });
+    expect(second.getByRole('button', update)).toBeDisabled();
+    await userEvent.click(second.getByRole('button', { name: 'Cancel' }));
+    await closed();
+    const third = await open(review);
+    expect(await third.findByRole('textbox', { name: 'Title' })).toHaveValue(latest.card.title);
+    expect(third.getByRole('button', link)).toBeEnabled();
+    expect(authFetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('directs the owner to check the original connection, team and parent on repeated recovery refusals', async () => {
+    vi.mocked(authFetch).mockImplementation(async () => Response.json({ detail: 'linear_recovery_required' }, { status: 409 }));
+    render(<WorkItemProperties item={uncertain} />);
+    for (let i = 0; i < 2; i++) {
+      const dialog = await open(review);
+      expect(await dialog.findByRole('alert')).toHaveTextContent(/original Linear connection and team.*changed teams or now has a parent/);
+      expect(dialog.queryByRole('link')).toBeNull();
+      expect(dialog.getAllByRole('button')).toHaveLength(1);
+      await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+      await closed();
+    }
+    expect(authFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { existing: { ...source, provider: 'github' } },
+    { existing: { ...source, kind: 'pull_request' } },
+    { existing: { ...source, ref: 'NW-999' } },
+    { existing: { ...source, url: 'https://example.com/northwind/issue/NW-128' } },
+    { card: { ...card, title: 'Fix\nlogin' } },
+    { card: { ...card, create_unavailable: true } },
+    { revision: 'invalid' },
+  ])('does not present an invalid preview as a new create (%j)', async fields => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...recovered, ...fields }));
+    render(<WorkItemProperties item={uncertain} />);
+    const dialog = await open(review);
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Cowork couldn’t load the ticket preview');
+    expect(dialog.queryByRole('textbox')).toBeNull();
+    expect(dialog.getAllByRole('button')).toHaveLength(1);
+    expect(authFetch).toHaveBeenCalledExactlyOnceWith(url, expect.objectContaining({ method: 'GET' }));
+  });
+
+  it.each([true, false])('publishes once only on the platform shortcut when focused (Mac %s)', async mac => {
+    const platform = vi.spyOn(host, 'isMac').mockReturnValue(mac);
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(preview)).mockResolvedValueOnce(Response.json(success));
+    render(<WorkItemProperties item={choice} />);
+    const dialog = await open();
+    const button = await dialog.findByRole('button', create);
+    const chord = mac ? { metaKey: true } : { ctrlKey: true };
+    expect(button).toHaveAttribute('aria-keyshortcuts', mac ? 'Meta+Enter' : 'Control+Enter');
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard(mac ? '{Control>}{Enter}{/Control}' : '{Meta>}{Enter}{/Meta}');
+    for (const extra of [{ repeat: true }, { shiftKey: true }, { altKey: true }, { isComposing: true }, { keyCode: 229 }]) {
+      expect(fireEvent.keyDown(button, { key: 'Enter', ...chord, ...extra })).toBe(false);
+    }
+    expect(authFetch).toHaveBeenCalledTimes(1);
+    await userEvent.keyboard(mac ? '{Meta>}{Enter}{/Meta}' : '{Control>}{Enter}{/Control}');
+    await closed();
+    expect(authFetch).toHaveBeenCalledTimes(2);
+    expect(authFetch).toHaveBeenLastCalledWith(url, expect.objectContaining({ method: 'POST' }));
+    platform.mockRestore();
+  });
+
+  it('preserves ordinary Enter in a description and Space on the focused confirmation', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(preview)).mockResolvedValueOnce(Response.json(success));
+    render(<WorkItemProperties item={choice} />);
+    const dialog = await open();
+    const description = await dialog.findByRole('textbox', { name: 'Description' });
+    await userEvent.type(description, '{End}{Enter}Next line');
+    expect(description).toHaveValue(card.description + '\nNext line');
+    expect(authFetch).toHaveBeenCalledTimes(1);
+    dialog.getByRole('button', create).focus();
+    await userEvent.keyboard(' ');
+    await closed();
+    expect(authFetch).toHaveBeenCalledTimes(2);
+    expect(authFetch).toHaveBeenLastCalledWith(url, expect.objectContaining({
+      body: JSON.stringify({ operation: 'create', revision: preview.revision, title: card.title,
+        description: card.description + '\nNext line', sync_findings: true }),
+    }));
+  });
+
+  it('bounds a stalled POST, refreshes once, ignores a late success and requires a fresh review', async () => {
+    let finish!: (response: Response) => void;
+    const refresh = vi.fn();
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(preview))
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(Response.json(recovered));
+    render(<WorkItemProperties item={choice} onTicketCreated={refresh} />);
+    const dialog = await open();
+    const confirm = await dialog.findByRole('button', create);
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(confirm);
+    const signal = vi.mocked(authFetch).mock.calls[1][1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    vi.useRealTimers();
+    expect(signal?.aborted).toBe(true);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(dialog.getByRole('alert')).toHaveTextContent('The ticket may already be in Linear.');
+    expect(confirm).toBeDisabled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await closed();
+    expect(screen.getByText('Earlier creation unconfirmed')).toBeVisible();
+    const next = await open(review);
+    expect(await next.findByRole('button', link)).toBeEnabled();
+    await act(async () => finish(Response.json(success)));
+    expect(next.getByRole('button', link)).toBeEnabled();
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(authFetch).toHaveBeenCalledTimes(3);
+    expect(authFetch).toHaveBeenLastCalledWith(url, expect.objectContaining({ method: 'GET' }));
+  });
+
+  it('previews the User story, destination, and Findings audience, then cancels without writing', async () => {
     vi.mocked(authFetch).mockResolvedValueOnce(Response.json(preview));
     render(<WorkItemProperties item={choice} />);
     const dialog = await open();
     expect(await dialog.findByText('Connection · Northwind Linear')).toBeVisible();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Create a Linear ticket?');
+    expect(dialog.getByRole('button', create))
+      .toHaveAccessibleDescription(/User story unchanged.*Editing the ticket won’t remove text from Findings.*original plan.*open Findings above Properties/);
     expect(dialog.getByText('Team: Northwind · NW · Priority: High')).toBeVisible();
     expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue(card.title);
     expect(dialog.getByRole('textbox', { name: 'Description' })).toHaveValue(card.description);
@@ -103,7 +303,8 @@ describe('creating a skipped Linear ticket', () => {
     const title = await dialog.findByRole('textbox', { name: 'Title' });
     fireEvent.change(title, { target: { value: 'a'.repeat(256) } });
     expect(dialog.getByRole('button', create)).toBeDisabled();
-    fireEvent.change(title, { target: { value: 'Edited title' } });
+    fireEvent.change(title, { target: { value: 'Edited\u2028title' } });
+    expect(title).toHaveValue('Edited title');
     fireEvent.change(dialog.getByRole('textbox', { name: 'Description' }), { target: { value: 'Edited description' } });
     await userEvent.click(dialog.getByRole('button', create));
     expect(dialog.getByRole('button', create)).toBeDisabled();
@@ -111,8 +312,8 @@ describe('creating a skipped Linear ticket', () => {
     fireEvent.keyDown(title, { key: 'Enter', ctrlKey: true });
     expect(authFetch).toHaveBeenCalledTimes(2);
     expect(authFetch).toHaveBeenLastCalledWith(url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ revision: preview.revision, title: 'Edited title', description: 'Edited description', sync_findings: true }),
+      method: 'POST', signal: expect.any(AbortSignal), headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operation: 'create', revision: preview.revision, title: 'Edited title', description: 'Edited description', sync_findings: true }),
     });
     await act(async () => finish(Response.json({ source, findings_sync_started: started })));
     await closed();
@@ -126,6 +327,7 @@ describe('creating a skipped Linear ticket', () => {
     ['linear_changed', 'The draft or destination changed.'],
     ['linear_failed', 'Check Linear before trying again.'],
     ['linear_team_missing', 'Check the Linear account and team'],
+    ['linear_recovery_required', 'Check the original Linear connection and team'],
   ])('does not reuse a refused preview after %s', async (detail, message) => {
     vi.mocked(authFetch).mockResolvedValueOnce(Response.json(preview)).mockResolvedValueOnce(Response.json({ detail }, { status: 409 }));
     render(<WorkItemProperties item={choice} />);
@@ -150,8 +352,8 @@ describe('creating a skipped Linear ticket', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     await closed();
     const reopened = await open();
-    expect(await reopened.findByRole('alert')).toHaveTextContent('Cowork couldn’t load the signed draft');
-    expect(reopened.getByRole('button', create)).toBeDisabled();
+    expect(await reopened.findByRole('alert')).toHaveTextContent('Cowork couldn’t load the ticket preview');
+    expect(reopened.queryByRole('button', create)).toBeNull();
   });
 });
 

@@ -196,11 +196,12 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   const settledWait = agent.state === 'needs_you' && entry.asks.some(ask => answered(ask) && ask.skill_step_id === reported && ownAsk(ask, agent));
   const state = settledWait ? 'working' : stageState({ ...entry, asks }, agent.flow_agent as FlowAgent);
   const approved = stopApproved(agent, reported, approvedStops);
-  const choice = agent.flow_agent === 'start_work' ? skippedTicketAt(item) : null;
-  const base = { agent, state, step: approved || (choice && reported === 'create_ticket') ? null : reported };
+  const ticketDone = agent.flow_agent === 'start_work' && !!item.no_ticket_at;
+  const choice = ticketDone ? skippedTicketAt(item) : null;
+  const base = { agent, state, step: approved || (ticketDone && reported === 'create_ticket') ? null : reported };
   function chips(facts: StepFacts): StageStep[] {
     return stageSteps(steps, facts).map(chip => {
-      if (choice && chip.name === 'create_ticket') return { ...chip, noTicket: true, mark: 'done', at: choice };
+      if (ticketDone && chip.name === 'create_ticket') return { ...chip, noTicket: !!choice, mark: 'done', at: choice };
       const label = declaredLabel(agent?.stage_steps, chip.name);
       if (!label) return chip;
       return approvedStops.has(chip.name) ? { ...chip, label, mark: 'done', at: approvedStops.get(chip.name) ?? null } : { ...chip, label };
