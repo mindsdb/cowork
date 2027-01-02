@@ -636,7 +636,7 @@ test("a coordinator's Replace card names why it opened, and shows the note at re
    last button stays inside it and nothing it says is cut: what doesn't fit
    wraps, and its row grows by a line. A row whose words and buttons fit
    beside each other takes two lines in 44px. */
-for (const [width, themes] of [[1080, ['light', 'dark']], [960, ['light']], [760, ['light']], [700, ['light']], [520, ['light']], [300, ['light', 'dark']]] as const) {
+for (const [width, themes] of [[1080, ['light', 'dark']], [960, ['light']], [760, ['light']], [700, ['light']], [520, ['light']], [450, ['light']], [300, ['light', 'dark']]] as const) {
   for (const theme of themes) {
     test(`the Inbox's coordinator requests in a ${width}px pane (${theme}) keep each row's buttons inside it and its words whole`, async ({ page }) => {
       await page.goto(`/factory-workspace-fixture.html?view=inbox&requests&theme=${theme}&width=${width}`);
