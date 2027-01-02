@@ -43,6 +43,8 @@ import { ProgressLine, showsProgress } from './ProgressLine';
 import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { PriorityMark } from './PriorityMark';
+import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
+import { useInboxSync } from './InboxSync';
 import { addedByCoordinator, CoordinatorChip } from './CoordinatorMark';
 import { NewDot, NewLineText, useNewLineText } from './NewMark';
 import type { WorkKind } from '../workItems';
@@ -127,7 +129,10 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { item } = entry;
-  const { reopen } = useWorkItemActions();
+  const { reopen, drop } = useWorkItemActions();
+  const synced = entry.standing === 'todos' &&
+    (item.origin?.added_by === 'linear_sync' || item.origin?.added_by === 'github_sync');
+  const source = synced && item.sources[0];
   /* Reopen returns a done work item or a done to-do to where it was. */
   const canReopen = showReopen && reopen;
   const closed = closedLabel(t, entry);
@@ -168,9 +173,14 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
     name={<button type="button" className="factory-work-title" title={item.title} onClick={openFromClick}>{item.title}</button>}
     context={<>
       {entry.newLine && <span className="factory-work-new"><NewDot />{newLine && <NewLineText text={newLine} />}</span>}
+      {source && <SafeCodeExternalLink value={source.url} className="btn-link factory-sync-source">{source.ref}</SafeCodeExternalLink>}
       {closed}
       {review && <button type="button" className="factory-work-rules" onClick={openFromClick}>{review}</button>}
     </>}
+    detail={synced && item.sync_status && <div className="factory-sync-reason">
+      <span>{t('sync.' + item.sync_status)}</span>
+      {drop && <Button size="sm" variant="subtle" onClick={() => drop([item.id])}>{t('keys.drop')}</Button>}
+    </div>}
     chips={[
       /* The kind and the mode share the first slot, as the step and the Coordinator chip share theirs. */
       <>{item.work_kind && <WorkKindChip kind={item.work_kind} />}<WorkModeChip mode={item.mode} /></>,
@@ -298,6 +308,7 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, re
   const now = useNow();
   const hold = useHoldHandlers(inbox, 'work-items');
   const menu = useFilterMenu();
+  const sync = useInboxSync(inbox.releaseList);
   const tab = inbox.view.kind === 'list' ? inbox.view.tab : 'open';
   const { load, chips } = inbox;
   /* The coordinators' requests wait on the user, so Open and All list them and count them. */
@@ -323,9 +334,10 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, re
       ? <Alert variant="danger" role="alert"
         actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.listError')}</Alert>
       : <Tabs value={tab} onValueChange={value => inbox.showTab(value as WorkItemsTab)} className="flex flex-col min-h-0 flex-1">
-        <PillsRow label={t('workItems')} actions={<FilterMenu menu={menu} {...filters} />}>
+        <PillsRow label={t('workItems')} actions={<>{sync.button}<FilterMenu menu={menu} {...filters} /></>}>
           {WORK_ITEMS_TABS.map(key => <ViewPill key={key} value={key} count={counts[key]}>{t(TAB_KEYS[key])}</ViewPill>)}
         </PillsRow>
+        {sync.summary}
         {chips.length > 0 && <FilterBar menu={menu} {...filters} />}
         <TabPanel bare value={tab} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {load.stale && <StaleBar size="list">{staleLine(t, load, i18n.language, LIST_STALE)}</StaleBar>}

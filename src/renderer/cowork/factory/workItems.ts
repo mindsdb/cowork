@@ -1,6 +1,7 @@
 import { authFetch, BASE } from '../api';
 import { parseRefusalBody } from '../lib/httpRefusal';
 import {
+  FACTORY_INBOX_SYNC_PATH, type InboxSyncResponse, type InboxSyncStatus,
   FACTORY_ASSERTION_REQUIRED, FACTORY_INBOX_IN_VIEW_PATH, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_TODOS_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH,
   FACTORY_WORK_ITEM_COMMENTS_PATH, FACTORY_WORK_ITEMS_PATH, isOneOf, isWorkItemSnoozeRefusal, TODO_REFUSALS, type FlowAgent, type InboxInViewReport,
   type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemMode, type SnapshotWorkItemOrigin, type WorkItemReadRequest,
@@ -53,6 +54,7 @@ export interface WorkItem {
   project_id: string;
   sources: SourceLink[];
   origin: SnapshotWorkItemOrigin | null;
+  sync_status?: InboxSyncStatus | null;
   repositories: WorkItemRepository[];
   work_kind: WorkKind | null;
   /* True once the kind can no longer change: a kind the user picked, from the
@@ -174,6 +176,10 @@ async function send<T>(route: string, init: RequestInit, Kind: typeof WorkItemRe
   });
   if (!response.ok) throw await refusal(response, Kind);
   return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+export function syncInbox(): Promise<InboxSyncResponse> {
+  return send(underBase(FACTORY_INBOX_SYNC_PATH), { method: 'POST', signal: AbortSignal.timeout(180_000) });
 }
 
 const itemPath = (id: string) => `${underBase(FACTORY_WORK_ITEMS_PATH)}/${encodeURIComponent(id)}`;

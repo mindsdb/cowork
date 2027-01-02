@@ -288,3 +288,37 @@
     white-space: nowrap;
   }
 }
+
+.factory-inbox-sync-result {
+  padding: 0 16px 10px 22px;
+  font-size: 13px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  max-height: 30%;
+  overflow-y: auto;
+}
+.factory-sync-reason {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 22px;
+}
+.factory-sync-reason span { overflow-wrap: anywhere; }
+.factory-sync-source {
+  max-width: min(180px, 25cqw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Let the tabs wrap before they reach Sync, including in longer translations. */
+.factory-work-items .factory-pills-row {
+  height: auto;
+  min-height: 46px;
+  padding-block: 10px;
+}
+.factory-work-items .factory-pills-row [role="tablist"] {
+  flex-wrap: wrap;
+}

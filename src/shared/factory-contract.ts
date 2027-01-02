@@ -119,6 +119,7 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'POST', path: '/api/v1/factory/coordinator/lifecycle', mainOnly: true },
   { method: 'DELETE', path: '/api/v1/factory/default-picks/{harness}' },
   { method: 'PUT', path: '/api/v1/factory/default-picks/{harness}' },
+  { method: 'POST', path: '/api/v1/factory/inbox-sync' },
   { method: 'PUT', path: '/api/v1/factory/inbox/in-view' },
   { method: 'DELETE', path: '/api/v1/factory/kind-of-work/{work_kind}' },
   { method: 'PUT', path: '/api/v1/factory/kind-of-work/{work_kind}' },
@@ -5432,12 +5433,34 @@ export interface WorkItemOrigin {
   readonly line: number | null;
 }
 
-/* Mirrored as Origin.added_by in cowork-server's cowork/factory/work_item_contracts.py.
-   A work item the project's coordinator added with work_item_create carries
-   `added_by: 'coordinator'` in its snapshot origin; the sidecar leaves the
-   field out otherwise, and refuses a capture that sends it, so the window
-   only reads it. */
-export const WORK_ITEM_ORIGIN_ADDED_BY = ['coordinator'] as const;
+/* Mirrored by cowork-server's factory/contract.py, inbox_contracts.py, and work_item_contracts.py. */
+export const FACTORY_INBOX_SYNC_PATH = '/api/v1/factory/inbox-sync';
+export const INBOX_SYNC_STATUSES = ['linear_closed', 'unassigned', 'moved', 'merged', 'closed', 'withdrawn'] as const;
+export const INBOX_SYNC_PROBLEMS = ['connection', 'team', 'reconnect', 'shared_team', 'shared_repo', 'partial', 'unconfirmed', 'changed'] as const;
+export type InboxSyncStatus = (typeof INBOX_SYNC_STATUSES)[number];
+
+export interface SyncNotice {
+  code: (typeof INBOX_SYNC_PROBLEMS)[number];
+  subject: string;
+  projects: string[];
+}
+
+export interface SyncResult {
+  project_id: string;
+  project: string;
+  provider: 'linear' | 'github';
+  added: number;
+  updated: number;
+  status_changed: number;
+  notices: SyncNotice[];
+}
+
+export interface InboxSyncResponse {
+  results: SyncResult[];
+}
+
+/* Only the server assigns these origins. */
+export const WORK_ITEM_ORIGIN_ADDED_BY = ['coordinator', 'linear_sync', 'github_sync'] as const;
 export type WorkItemOriginAddedBy = (typeof WORK_ITEM_ORIGIN_ADDED_BY)[number];
 export interface SnapshotWorkItemOrigin extends WorkItemOrigin {
   readonly added_by?: WorkItemOriginAddedBy;

@@ -3,13 +3,15 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
+import { setOrgMode } from '../../../lib/orgMode';
+import { syncInbox } from '../workItems';
 import { WorkItemsList } from './WorkItemsList';
 import { ask, fourGroups, NOW, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type WorkItemsTab } from './inboxModel';
 import type { FactoryInbox } from './useFactoryInbox';
 import type { FilterChip } from './workItemFilters';
 
-vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
+vi.mock('../workItems', () => ({ patchWorkItem: vi.fn(), syncInbox: vi.fn() }));
 
 /* Closed on Tuesday, Dec 1, three days before NOW. */
 const TUESDAY = '2026-12-01T10:00:00Z';
@@ -346,5 +348,74 @@ describe('the Work items list', () => {
     expect(reopen).toHaveBeenCalledExactlyOnceWith(workItemUuid(8));
     expect(showItem).not.toHaveBeenCalled();
     expect(within(row('E done')).getByRole('button', { name: 'Reopen' })).toBeVisible();
+  });
+});
+
+describe('manual Inbox sync', () => {
+  const result = { project_id: 'p1', project: 'Studio', added: 0, updated: 0, status_changed: 0, notices: [] };
+  beforeEach(() => { vi.mocked(syncInbox).mockReset(); });
+  afterEach(() => setOrgMode(false));
+
+  it('ignores another click until the result arrives and counts both sources across projects', async () => {
+    type Answer = Awaited<ReturnType<typeof syncInbox>>;
+    let finish!: (answer: Answer) => void;
+    const pending = new Promise<Answer>(resolve => { finish = resolve; });
+    vi.mocked(syncInbox).mockReturnValueOnce(pending).mockResolvedValueOnce({ results: [] });
+    render(<List />);
+    expect(syncInbox).not.toHaveBeenCalled();
+    const button = screen.getByRole('button', { name: 'Sync' });
+    await userEvent.hover(button);
+    expect(await screen.findByText('Bring in your Linear tickets and the PRs that ask for your review')).toBeVisible();
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: 'Syncing…' })).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
+    expect(syncInbox).toHaveBeenCalledTimes(1);
+    finish({ results: [
+      { ...result, provider: 'linear', added: 3 }, { ...result, provider: 'github', added: 2 },
+    ] });
+    expect(await screen.findByText('Added 3 tickets and 2 PRs to review.')).toBeVisible();
+    fireEvent.click(button);
+    expect(await screen.findByText('Nothing changed.')).toBeVisible();
+  });
+
+  it('keeps partial results and names the conflicting projects and team', async () => {
+    vi.mocked(syncInbox).mockResolvedValueOnce({ results: [
+      { ...result, provider: 'linear', notices: [{ code: 'shared_team', projects: ['Studio', 'Web'], subject: 'ENG' }] },
+      { ...result, provider: 'github', updated: 1, status_changed: 2 },
+    ] });
+    render(<List />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sync' }));
+    const line = await screen.findByText(/Studio and Web share ENG/);
+    expect(line).toHaveTextContent('PRs added 0, updated 1, status changed 2.');
+    expect(line).not.toHaveTextContent('Nothing changed');
+  });
+
+  it('hides Sync in org mode', () => {
+    setOrgMode(true);
+    render(<List />);
+    expect(screen.queryByRole('button', { name: 'Sync' })).toBeNull();
+    expect(syncInbox).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['linear_closed', 'Closed in Linear'], ['moved', 'Moved to another team'], ['unassigned', 'No longer assigned to you'],
+    ['merged', 'Merged'], ['closed', 'Closed'], ['withdrawn', 'No longer asks for your review'],
+  ] as const)('drops a %s row without opening it', async (reason, label) => {
+    const drop = vi.fn();
+    const showItem = vi.fn();
+    const data = inboxData();
+    const github = ['merged', 'closed', 'withdrawn'].includes(reason);
+    const item = workItem(41, { item_type: 'todo', state: 'draft', flow_step: null, title: 'Retained task',
+      origin: { page_id: null, url: null, line: null, session_id: null, added_by: github ? 'github_sync' : 'linear_sync' },
+      sources: github ? [{ provider: 'github', kind: 'pull_request', ref: 'studio/web#4', url: 'https://github.com/studio/web/pull/4' }]
+        : [{ provider: 'linear', ref: 'ENG-41', url: 'https://linear.app/studio/issue/ENG-41' }], sync_status: reason });
+    data.work_items.push(item);
+    render(<List data={data} actions={{ drop }} showItem={showItem} />);
+    const retained = within(row('Retained task'));
+    expect(retained.getByText(label)).toBeVisible();
+    expect(retained.getByRole('link', { name: item.sources[0].ref })).toHaveAttribute('href', item.sources[0].url);
+    await userEvent.click(retained.getByRole('button', { name: 'Drop' }));
+    expect(drop).toHaveBeenCalledExactlyOnceWith([item.id]);
+    expect(showItem).not.toHaveBeenCalled();
   });
 });
