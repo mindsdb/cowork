@@ -1544,6 +1544,9 @@
     "kind": {
       "label": "種類: {name}"
     },
+    "mode": {
+      "label": "モード: {name}"
+    },
     "effort": {
       "label": "推論量: {level}、{total} 段階中 {filled}",
       "labelCodex": "推論量: {level}、{total} 段階中 {filled}、Codex"
