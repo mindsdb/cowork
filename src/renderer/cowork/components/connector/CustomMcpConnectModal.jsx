@@ -47,6 +47,12 @@ function ConnectForm({ busy, setBusy, onClose, onConnected }) {
   const [values, setValues] = useState(EMPTY);
   const [error, setError] = useState(null);
   const [loginHosts, setLoginHosts] = useState(null);
+  // The hosts the user confirmed for a login the server refused before the
+  // browser opened; "Open the browser anyway" sends them again with the skip.
+  const [refusedHosts, setRefusedHosts] = useState(null);
+  // True on desktop while a call with confirmed hosts runs: it checks the
+  // client, then opens the browser. The web app signs in through a pop-up.
+  const [loggingIn, setLoggingIn] = useState(false);
   const [connected, setConnected] = useState(null);
   // On the web only a call with confirmed login hosts has a sign-in for Cancel to end.
   const [cancellable, setCancellable] = useState(false);
@@ -63,13 +69,24 @@ function ConnectForm({ busy, setBusy, onClose, onConnected }) {
     return () => { live = false; };
   }, []);
 
-  const set = (field) => (next) => setValues((prev) => ({ ...prev, [field]: next }));
+  const set = (field) => (next) => {
+    setRefusedHosts(null);
+    setValues((prev) => ({ ...prev, [field]: next }));
+  };
   const complete = Boolean(values.label.trim() && values.url.trim() && (!values.clientSecret || values.clientId.trim()));
 
-  async function connect(confirmedLoginHosts) {
+  /**
+   * Asks the host to connect with the current fields.
+   *
+   * @param {string[]} [confirmedLoginHosts] the hosts the user confirmed
+   * @param {boolean} [skipClientCheck] open the browser even though the login server refused the client
+   */
+  async function connect(confirmedLoginHosts, skipClientCheck = false) {
     setCancellable(!host.isWeb || Boolean(confirmedLoginHosts));
     setBusy(true);
+    setLoggingIn(!host.isWeb && Boolean(confirmedLoginHosts));
     setError(null);
+    setRefusedHosts(null);
     try {
       const result = await host.customMcpConnect({
         label: values.label.trim(),
@@ -77,6 +94,7 @@ function ConnectForm({ busy, setBusy, onClose, onConnected }) {
         ...(values.clientId.trim() ? { clientId: values.clientId.trim() } : {}),
         ...(values.clientSecret ? { clientSecret: values.clientSecret } : {}),
         ...(confirmedLoginHosts ? { confirmedLoginHosts } : {}),
+        ...(skipClientCheck ? { skipClientCheck: true } : {}),
       });
       if (result.ok) {
         setLoginHosts(null);
@@ -87,6 +105,7 @@ function ConnectForm({ busy, setBusy, onClose, onConnected }) {
         setLoginHosts(result.loginHosts);
       } else {
         setLoginHosts(null);
+        if (result.code === 'client_refused' && confirmedLoginHosts) setRefusedHosts(confirmedLoginHosts);
         setError(connectErrorMessage(t, result));
       }
     } catch (err) {
@@ -94,6 +113,7 @@ function ConnectForm({ busy, setBusy, onClose, onConnected }) {
       setError(t('customMcp.error.generic', { reason: err?.message || '' }));
     } finally {
       setBusy(false);
+      setLoggingIn(false);
     }
   }
 
@@ -127,6 +147,12 @@ function ConnectForm({ busy, setBusy, onClose, onConnected }) {
       <ModalBody>
         <div className="flex flex-col gap-3">
           {error && <Alert variant="danger">{error}</Alert>}
+          {refusedHosts && !busy && (
+            <div>
+              <Button type="button" variant="default" size="sm" onClick={() => void connect(refusedHosts, true)}>{t('customMcp.openBrowserAnyway')}</Button>
+            </div>
+          )}
+          {busy && loggingIn && <p className="text-sm text-ink-2" role="status">{t('customMcp.loginWaiting')}</p>}
           {loginHosts ? (
             <div className="flex flex-col gap-2" role="group" aria-label={t('customMcp.confirmHosts')}>
               <p className="text-sm text-ink">{t('customMcp.confirmHosts')}</p>

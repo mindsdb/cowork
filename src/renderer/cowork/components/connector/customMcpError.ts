@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { CUSTOM_MCP_REDIRECT_URI } from '../../../../shared/custom-mcp';
 
 // A copy of auth's MAX_SWITCHED_ON_TOOLS: one member's switched-on tools across their servers; auth enforces it.
 export const CUSTOM_MCP_TOOL_LIMIT = 100;
@@ -27,6 +28,18 @@ export function connectErrorMessage(t: TFunction<'library'>, result: { code: str
     case 'grant_refused':
     case 'login_failed':
       return t('customMcp.error.loginFailed', { reason: result.reason || '' });
+    case 'client_refused':
+      return t('customMcp.error.clientRefused', { redirectUri: CUSTOM_MCP_REDIRECT_URI });
+    case 'login_cancelled':
+      return t('customMcp.error.loginCancelled');
+    case 'login_timed_out':
+      return t('customMcp.error.loginTimedOut');
+    case 'login_refused':
+      return t('customMcp.error.loginRefused');
+    case 'login_denied':
+      return t('customMcp.error.loginDenied');
+    case 'login_unavailable':
+      return t('customMcp.error.loginUnavailable');
     case 'unavailable':
       return t('customMcp.error.unavailable');
     case 'keychain_unavailable':
