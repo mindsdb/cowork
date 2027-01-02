@@ -36,6 +36,7 @@ import { editorImagePhrases, uploadPastedImage, type ImageEditor } from './image
 import { pageImagePaste, PendingPastes } from './pageImagePaste';
 import { LibraryImageContext } from './pageImages';
 import { attachmentNameOf, pageGroup, readPage, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
+import type { RenderedSourceOptions } from './renderedSource';
 import { formatMegabytes } from './sourcePages';
 import type { StatusLine } from './StatusRegion';
 import type { ReaderTray } from './trayReader';
@@ -186,11 +187,15 @@ interface OpenEdit {
 
 /* What an edit's store() left: the page's newest stored text, or why the
    draft isn't in it. */
-export interface StoredEdit {
+export interface StoredEdit extends RenderedSourceOptions {
   save: DraftSave;
   stored: StoredBody | null;
-  /* The page's own file, whose card in the text reads as its name. */
-  attachmentName?: string;
+}
+
+/* How the reader draws the page's text, for the code that reads a stored
+   body as its rendered words. */
+function renderedOptions(page: PageDetail): RenderedSourceOptions {
+  return { attachmentName: attachmentNameOf(page), sharedFindings: page.is_findings_document };
 }
 
 /* The open edit session of each page. The window can mount one page in more
@@ -758,7 +763,7 @@ export function PageEditSession({
     });
   }, [pastes]);
   /* The tray's surface, whose keys and overlay the editor takes as it opens. */
-  const [surface] = useState(() => tray && livePreview ? new EditorSurface(opened.page_id, attachmentNameOf(opened)) : null);
+  const [surface] = useState(() => tray && livePreview ? new EditorSurface(opened.page_id, renderedOptions(opened)) : null);
   const extensions = useMemo(() => surface ? [...pasteExtensions, surface.extension] : pasteExtensions, [surface, pasteExtensions]);
   const phrases = useMemo(() => ({
     'Control character': t('edit.phrases.controlCharacter'),
@@ -787,7 +792,7 @@ export function PageEditSession({
         if (left?.state.kind === 'failed') await endLandedDraft(opened.page_id);
       },
       store: async () => ({
-        ...await latestStore.current?.() ?? { save: 'failed', stored: null }, attachmentName: attachmentNameOf(opened),
+        ...await latestStore.current?.() ?? { save: 'failed', stored: null }, ...renderedOptions(opened),
       }),
       takeLanded: landed => latestTakeLanded.current?.(landed) ?? false,
     };
@@ -1321,6 +1326,7 @@ export function PageEditSession({
     initialLine={opening.docKey === 0 ? initialLine : undefined} onReadingBand={documentOutline.readBand}
     separator={opening.file.separator} onChange={changed} onSave={() => save()}
     sourceMode={sourceMode} onLibraryLink={onLibraryLink} readerPageId={readerPageId}
+    sharedFindings={opened.is_findings_document}
     navigationTarget={target} onScrollPosition={onScrollPosition}
     ariaLabel={t('edit.editorLabel')} hint={t('edit.hint', { title: opened.title })} phrases={phrases}
     focusOnOpen={focusOnOpen} frontmatter={frontmatter} extensions={extensions} className="min-h-0 flex-1" />;

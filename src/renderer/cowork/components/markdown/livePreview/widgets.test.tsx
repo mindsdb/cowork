@@ -10,6 +10,7 @@ import { host } from '../../../../platform/host';
 import { ProjectFileLinkContext, type ProjectFileLinkRenderer } from '../markdownReader';
 import MarkdownEditor from '../MarkdownEditor';
 import { livePreview } from '.';
+import { passageAt } from './widgets';
 
 /* happy-dom fires selectionchange inside CodeMirror's own update while the
    editor holds the focus, which CodeMirror refuses, so the editor's focus()
@@ -29,12 +30,14 @@ afterEach(() => {
    lets the state take the finished parse, so every closed block draws. */
 function mountText(
   text: string, line: number, onLibraryLink?: (href: string) => void, renderFile: ProjectFileLinkRenderer | null = null,
+  sharedFindings = false,
 ): EditorView {
   render(
     <ProjectFileLinkContext.Provider value={renderFile}>
       <MarkdownEditor
         initialText={text} separator={'\n'} docKey="pg_1" initialLine={line} onChange={vi.fn()} onSave={vi.fn()}
         ariaLabel="Markdown" frontmatter livePreview={livePreview} readerPageId="pg_1" onLibraryLink={onLibraryLink}
+        sharedFindings={sharedFindings}
       />
     </ProjectFileLinkContext.Provider>,
   );
@@ -78,6 +81,20 @@ describe('a link that names a definition', () => {
   it('keeps the Needs your word box around the section', () => {
     const view = mountText(`## Needs your word\n\n- [q1] Are [the docs][docs] right?\n\n## After\n\n${LINK}\n`, 5);
     expect(view.contentDOM.querySelector('.cm-lp-block [data-needs-word-section] [data-needs-word]')).not.toBeNull();
+  });
+});
+
+describe('a question after each list mark', () => {
+  const TEXT = 'Intro.\n\n## Needs your word\n\n- [q1] One?\n\n* [q2] Two?\n\n+ [q3] Three?\n';
+
+  it.each([
+    [true, 3, 'Two?'],
+    [false, 1, '[q2] Two?'],
+  ])('draws and names its items by the sidecar\'s rule, on shared findings = %s', (sharedFindings, questions, label) => {
+    const view = mountText(TEXT, 1, undefined, null, sharedFindings);
+    expect(view.contentDOM.querySelectorAll('.cm-lp-block li[data-needs-word="open"]')).toHaveLength(questions);
+    expect(passageAt(view, 7)?.label).toBe(label);
+    expect(view.state.sliceDoc()).toBe(TEXT);
   });
 });
 

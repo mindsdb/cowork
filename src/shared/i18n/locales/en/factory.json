@@ -440,6 +440,7 @@
       "savesToStory": "An edit of the description saves to the User story.",
       "replacesStory": "An edit of the description replaces the whole User story.",
       "storyEmpty": "The User story is empty. Add its text here or on the work item’s page.",
+      "storyEmptyEditClosed": "The User story is empty. Choose {edit} under {menu} to add its text, or add it on the work item’s page.",
       "status": "Status",
       "relation": "Relation",
       "relations": {

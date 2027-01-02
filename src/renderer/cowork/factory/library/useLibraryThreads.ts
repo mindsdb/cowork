@@ -72,7 +72,7 @@ export function useLibraryThreads(pageId: string, headVersion: number, connected
       const stored = !places.current.has(requestId) && hasOpenPageEdit(pageId) ? await storeForSend(pageId) : null;
       if (typeof stored === 'string') return stored === 'pageNewer' ? 'page_newer' : 'page_unsaved';
       if (stored && stored.version > version) {
-        const { rendered } = readRenderedSource(stored.body, { attachmentName: stored.attachmentName });
+        const { rendered } = readRenderedSource(stored.body, stored);
         const found = resolveAnchor({ ...thread.anchor, block_line: line }, rendered);
         if (!('line' in found) || !('start' in found)) return 'rejected';
         place = { version: stored.version, line: found.line };

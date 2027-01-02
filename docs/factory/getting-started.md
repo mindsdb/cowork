@@ -108,7 +108,7 @@ If `~/factory-sample` already holds a clone of the sample, Try it reuses that cl
 
 ![The coordinator's Terminal, with Claude Code's folder question and "Yes, I trust this folder and its repository" marked 1](images/06-trust-prompt.png)
 
-The work item's page shows a card headed **Plan**, with the kind of work and the picks that Plan runs on. Meanwhile the coordinator reads the repository, and writes what it found and the picks it suggests into the work item's description. When you're ready, check the card's **Kind** row, and click **Start** (⌘↵). Plan starts. You don't have to wait for the coordinator: Start works as soon as the card shows its picks.
+The work item's page shows a card headed **Plan**, with the kind of work and the picks that Plan runs on. Meanwhile the coordinator reads the repository. What it found shows on the card under **The coordinator's notes**, and the picks it suggests show in the card's rows, tagged **Suggested**. When you're ready, check the card's **Kind** row, and click **Start** (⌘↵). Plan starts. You don't have to wait for the coordinator: Start works as soon as the card shows its picks.
 
 ![Plan's card, with the Kind row marked 1 and Start marked 2](images/07-start-work.png)
 
@@ -145,7 +145,7 @@ Only members of the mindsdb organization on GitHub can push to the sample. For a
 ## 8. See the result
 
 - **The Inbox** (⌘1) shows the work item's row, its asks, and what needs you.
-- **The work item's page** shows each agent and its state. Build writes a note on what it changed into the work item's description.
+- **The work item's page** shows each agent and its state. Build updates the **State** section of the work item's **User story** and checks off the acceptance criteria it met.
 - **Agents** (⌘2) shows each agent's **Chat**, **Terminal** and **Messages**, and the skills it loaded at launch.
 - **The Library** (⌘3) holds the pages the agents write, by kind: **Findings**, **Plans**, **Answers** and **Project notes**.
 - **GitHub** shows the draft pull request, on a repository you can push to. The work item's **PR** row names it with its CI state, such as "#10 · draft · CI passing".

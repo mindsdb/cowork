@@ -705,6 +705,7 @@ export const MarkdownContent = memo(function MarkdownContent({
      everywhere else. */
   reader = false,
   readerPageId,
+  sharedFindings = false,
   onLibraryLink = null,
   annotations,
 }) {
@@ -1070,7 +1071,7 @@ export const MarkdownContent = memo(function MarkdownContent({
         // source) so it deliberately isn't re-sanitized.
         rehypePlugins={[
           [rehypeSanitize, sanitizeSchema],
-          ...(reader ? readerPlugins(asWritten) : []),
+          ...(reader ? readerPlugins({ asWritten, sharedFindings }) : []),
           ...(reader && annotations?.length ? [[rehypeReaderAnnotations, annotations]] : []),
           ...(asWritten ? [] : [[rehypeKatex, KATEX_OPTIONS]]),
         ]}

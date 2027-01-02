@@ -9,12 +9,13 @@ interface HistoricalPageProps {
   pageId: string;
   version: number;
   title: string;
+  sharedFindings?: boolean;
   onClose: () => void;
 }
 
 /* The caller keys the dialog by page and version. Closing it or opening a
    different revision abandons its read and restores focus to the reader. */
-export function HistoricalPage({ pageId, version, title, onClose }: HistoricalPageProps) {
+export function HistoricalPage({ pageId, version, title, sharedFindings, onClose }: HistoricalPageProps) {
   const { t } = useTranslation('factoryLibrary');
   const label = useId();
   const [body, setBody] = useState<string | null>(null);
@@ -34,7 +35,7 @@ export function HistoricalPage({ pageId, version, title, onClose }: HistoricalPa
         : body === null ? <p role="status">{t('loading')}</p>
           : <div className="library-reader">
             <div className="library-reader-column select-text">
-              <MarkdownContent text={body} reader />
+              <MarkdownContent text={body} reader sharedFindings={sharedFindings} />
             </div>
           </div>}
     </ModalBody>

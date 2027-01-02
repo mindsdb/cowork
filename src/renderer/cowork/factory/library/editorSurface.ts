@@ -14,7 +14,9 @@ import {
 } from '../../components/markdown/markdownCommands';
 import { readRenderedSegments, type TextRange } from './anchorResolver';
 import { holdPageEditFocus } from './pageEditFocus';
-import { documentText, readRenderedSource, renderedToSource, sourceToRendered, type RenderedSource, type SourceRange } from './renderedSource';
+import {
+  documentText, readRenderedSource, renderedToSource, sourceToRendered, type RenderedSource, type RenderedSourceOptions, type SourceRange,
+} from './renderedSource';
 import { mapSavedText, type SavedTextMap } from './savedText';
 import { SELECTION_ACTIONS, SELECTION_KEYS, type SelectionBox, type ToolbarFormat } from './SelectionToolbar';
 import type { TrayActions } from './trayReader';
@@ -90,8 +92,8 @@ export class EditorSurface implements TraySurface {
   private storedBody: () => StoredBody | null = () => null;
   private save: () => Promise<DraftSave> = () => Promise.resolve('failed');
 
-  /* `attachmentName` is the page's own file, whose card reads as its name. */
-  constructor(private readonly pageId: string, private readonly attachmentName?: string) {
+  /* `options` say how the reader draws this page's text. */
+  constructor(private readonly pageId: string, private readonly options: RenderedSourceOptions = {}) {
     this.overlay = document.createElement('div');
     this.overlay.className = 'library-editor-tray';
     this.extension = this.extend();
@@ -223,7 +225,7 @@ export class EditorSurface implements TraySurface {
   }
 
   private read(text: string): RenderedSource {
-    return readRenderedSource(text, { attachmentName: this.attachmentName });
+    return readRenderedSource(text, this.options);
   }
 
   private storedSource(): StoredSource | null {
