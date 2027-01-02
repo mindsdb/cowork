@@ -3294,6 +3294,22 @@ describe("a sub-session's launch", () => {
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].harness_session_id).toBe(own);
     expect(flagValue(args, '--permission-mode')).toBe('acceptEdits');
     expect(h.deps.branch.create).not.toHaveBeenCalled();
+    const settings = vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings as SessionSettings;
+    expect(settings.permissions.deny).toEqual(['Edit(//Users/me/wt/parent/**)']);
+    expect(flagValue(args, '--disallowedTools')).toBe('Edit(//Users/me/wt/parent/**)');
+  });
+
+  it("refuses its parent's folders again on every relaunch, in the settings and on the command line", async () => {
+    const parents = ['/Users/me/wt/parent', '/Users/me/wt/grand (parent)'];
+    const h = harness({ relaunch: (sessionId) => ({ ok: true, answer: relaunched({
+      session_id: sessionId, flow_agent: 'sub_session', sub_session: { ...facts, parent_folders: parents },
+    }) }) });
+    expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
+    const rules = ['Edit(//Users/me/wt/parent/**)', 'Edit(//Users/me/wt/grand ?parent?/**)'];
+    const settings = vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings as SessionSettings;
+    expect(settings.permissions.deny).toEqual(rules);
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--append-system-prompt-file'))).toEqual(rules);
   });
 
   it("runs in the config folder the parent's process recorded", async () => {
@@ -8047,6 +8063,23 @@ describe('a queued Start', () => {
     expect(launch.go).toBe('before');
     expect(answer).not.toHaveBeenCalled();
     expect(h.client.goCheck).not.toHaveBeenCalled();
+  });
+
+  it('records no go for a service that was canceled before it, and launches none canceled while its go was out', async () => {
+    const service: LaunchOptions = { expectedOpenedSeq: 7, engineWorkItemId: project };
+    const before = queued();
+    before.abort.abort();
+    expect(await before.launcher.launchQueued('ask_1', service, before.launch)).toEqual({ ok: false, refusal: { code: 'go_unanswered' } });
+    expect(before.launch.go).toBe('before');
+    expect(before.answer).not.toHaveBeenCalled();
+    const during = queued();
+    during.answer.mockImplementation(async () => {
+      during.abort.abort();
+      return { kind: 'recorded' };
+    });
+    expect(await during.launcher.launchQueued('ask_1', service, during.launch)).toEqual({ ok: false, refusal: { code: 'go_unanswered' } });
+    expect(during.h.deps.prepareWorktrees).not.toHaveBeenCalled();
+    expect(during.h.client.engineOpening).not.toHaveBeenCalled();
   });
 
   it('stops waiting for a slow branch fetch once it was canceled, and asks no go check', async () => {

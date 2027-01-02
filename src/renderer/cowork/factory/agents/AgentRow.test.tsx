@@ -15,6 +15,7 @@ import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { OpenTraySendsProvider } from '../library/openTraySends';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
+import { sessionOf } from '../subSessions/sessionFixtures';
 import { closeQueuedMenu, openQueuedMenu, pickQueuedAction } from '../../../../../tests/helpers/queuedActions';
 import {
   AgentRow, attemptRowId, AttemptRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot, type AgentRowProps, type AttemptRowProps,
@@ -166,6 +167,21 @@ describe("a work item bar's +", () => {
     expect(open).toMatch(/background-color: transparent !important;/);
     /* The glyph brightens to the ink with the menu's own rule, as the board draws it. */
     expect(open).not.toMatch(/(^|[\s;{])color:/);
+  });
+});
+
+describe("Send report in a session's menu", () => {
+  const asked = { sub_session_report: { asked_at: minutesAgo(1), to: 'parent' as const, arrived_at: null } };
+
+  it.each<[string, Partial<InboxAgent>, string]>([
+    ['it waits for an answer', { group: 'needs_you', state: 'needs_you' }, 'It’s waiting for your answer, so it can’t send a report.'],
+    ['it isn’t running', { group: 'stopped', state: 'stopped' }, 'It isn’t running, so it can’t send a report.'],
+    ['its report is on its way', asked, 'Waiting for its report'],
+  ])('is off, with its reason, while %s', async (_name, fields, reason) => {
+    render(rowOf(sessionOf('n1', build.work_item_id!, [1], fields), { parent: build }));
+    const item = within(await openMenu('Session 1')).getByRole('menuitem', { name: /^Send report to Build/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent(reason);
   });
 });
 
@@ -401,7 +417,7 @@ describe('an Agents row', () => {
       [{ group: 'working', state: 'working', line_code: 'working' }, 'Working', 'working'],
       [{ group: 'working', state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' }, 'Pausing', 'pausing'],
       [{ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note' }, 'Paused', 'paused'],
-      [{ group: 'idle', state: 'idle', line_code: 'idle' }, 'Stopped', 'stopped'],
+      [{ group: 'idle', state: 'idle', line_code: 'idle' }, 'Idle', 'idle'],
       [{ group: 'stopped', state: 'stopped', line_code: 'stopped' }, 'Stopped', 'stopped'],
       [{ group: 'stopped', state: 'failed', line_code: 'failed' }, 'Stopped', 'stopped', 'failed'],
       [{ group: 'ended', state: 'done', line_code: 'done' }, 'Done', 'done'],
@@ -559,7 +575,7 @@ describe('an Agents row', () => {
     expect(within(rowEl('a1')).getByText('Anton · Sonnet 5.5')).toBeVisible();
     expect(within(rowEl('a1')).getByText('Anton · Sonnet 5.5')).not.toHaveAttribute('title');
     expect(rowEl('a1')).not.toHaveTextContent('Medium');
-    expect(stateOf('a1')).toEqual(['Stopped', '3 h']);
+    expect(stateOf('a1')).toEqual(['Idle', '3 h']);
   });
 
   it("names an Anton agent's MindsHub model by the name Cowork's composer gives it", () => {

@@ -11,7 +11,7 @@ import { useBranchRunServed } from '../start/branchRun';
 import { startFailed, startWaits, type HandoffStart } from '../start/handoffStart';
 import { startEndLine } from '../start/startEndWords';
 import { useBranchProgress } from '../start/useBranchProgress';
-import type { InboxAgent, InboxEntry } from './inboxModel';
+import { startMayQueue, type InboxAgent, type InboxEntry } from './inboxModel';
 import { workDot, workWordKey } from './stageState';
 import './stage-start.css';
 
@@ -50,7 +50,9 @@ export interface StageRowStart {
  * and that joins with the next read (useStartingAgent), so the row keeps its
  * last start until then. `agent` is the work item's current one.
  */
-export function useStageStart({ item, start: current, asks }: InboxEntry, starting: FlowAgent | null, agent: InboxAgent | undefined): StageRowStart {
+export function useStageStart(entry: InboxEntry, starting: FlowAgent | null, agent: InboxAgent | undefined): StageRowStart {
+  const { item, asks } = entry;
+  const current = startMayQueue(entry) ? undefined : entry.start;
   /* The work item's last start here, and its current agent as that start began. */
   const [begun, setBegun] = useState<{ start: HandoffStart; session: string | undefined } | null>(null);
   if (current && current !== begun?.start) setBegun({ start: current, session: begun?.start.id === current.id ? begun.session : agent?.session_id });

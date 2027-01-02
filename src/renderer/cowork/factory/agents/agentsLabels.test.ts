@@ -360,7 +360,7 @@ describe('rowStateTime', () => {
     expect(read(agent('n1', ITEM, { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(34) })))
       .toMatchObject({ word: 'Needs you', time: '34 min' });
     expect(read(agent('i1', ITEM, { group: 'idle', state: 'idle', line_code: 'idle', state_since: minutesAgo(52) })))
-      .toMatchObject({ word: 'Stopped', time: '52 min' });
+      .toMatchObject({ word: 'Idle', time: '52 min' });
   });
 
   it('reads a stopped and an ended row as a duration under a day, like every other row', () => {

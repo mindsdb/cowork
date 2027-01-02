@@ -3001,22 +3001,25 @@ describe('the factory launch contract with the sidecar', () => {
     const auto = { decision: 'start', opened_seq: 41, pick: answer.pick, memory_level: null, by_auto: true } satisfies LaunchAnswer;
     /* A Send back's redo: the same, marked `by_send_back`, asking in the Inbox as the card would. */
     const sendBack = { decision: 'start', opened_seq: 41, pick: { ...answer.pick, ask_first: true }, memory_level: null, by_send_back: true } satisfies LaunchAnswer;
+    /* A queued Start, which desktop main sends back with the queue's own time once its folder is free. */
+    const queued = { ...answer, queued_at: '2027-01-01T12:00:00Z' } satisfies LaunchAnswer;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from pydantic import ValidationError',
       'from cowork.factory.contract import ASK_ID_MAX_CHARS',
       'from cowork.factory.handoff_answers import CoordinatorProposalLink, HandoffStart',
-      'answer, auto, send_back = json.load(sys.stdin)',
+      'answer, auto, send_back, queued = json.load(sys.stdin)',
       'HandoffStart.model_validate(answer)',
-      'assert set(answer) | set(auto) | set(send_back) == set(HandoffStart.model_fields), (answer, auto, tuple(HandoffStart.model_fields))',
+      'assert set(queued) | set(auto) | set(send_back) == set(HandoffStart.model_fields), (queued, auto, tuple(HandoffStart.model_fields))',
       'assert HandoffStart.model_validate(auto).by_auto is True',
       'assert HandoffStart.model_validate(send_back).by_send_back is True',
-      'try:',
-      '    HandoffStart.model_validate({**send_back, "by_auto": True})',
-      'except ValidationError:',
-      '    pass',
-      'else:',
-      '    raise AssertionError("took both marks")',
+      'HandoffStart.model_validate(queued)',
+      'for marked in [{**send_back, "by_auto": True}, {**auto, "queued_at": queued["queued_at"]}]:',
+      '    try:',
+      '        HandoffStart.model_validate(marked)',
+      '    except ValidationError:',
+      '        continue',
+      '    raise AssertionError(("took both marks", marked))',
       'assert set(answer["coordinator_proposal"]) == set(CoordinatorProposalLink.model_fields)',
       'link = answer["coordinator_proposal"]',
       'HandoffStart.model_validate({**answer, "coordinator_proposal": {**link, "ask_id": "a" * ASK_ID_MAX_CHARS}})',
@@ -3028,7 +3031,7 @@ describe('the factory launch contract with the sidecar', () => {
       '        continue',
       '    raise AssertionError(("took a malformed link", bad))',
       'print(json.dumps(ASK_ID_MAX_CHARS))',
-    ].join('\n')], { input: JSON.stringify([answer, auto, sendBack]), encoding: 'utf8', timeout: 25_000 });
+    ].join('\n')], { input: JSON.stringify([answer, auto, sendBack, queued]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toBe(ASK_ID_MAX_CHARS);
   }, 30_000);
 
@@ -3233,9 +3236,10 @@ describe('the factory launch contract with the sidecar', () => {
     const prepare = prepareBody(coordinator, env);
     const retry = prepareBody({ ...coordinator, retrySetup: true }, env);
     /* A writer's first prepare names its opening and the holder it takes the
-       folder from; with the coordinator's retry it sends every field the model has. */
+       folder from, here one that left a task running; with the coordinator's
+       retry it sends every field the model has. */
     const writer = prepareBody({ sessionId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f', workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'review', opening: {
-      ask_id: 'ask_1', opened_seq: 7, expected_holder_session_id: go.session_id, part_label: 'api' } }, env);
+      ask_id: 'ask_1', opened_seq: 7, expected_holder_session_id: go.session_id, part_label: 'api', take_background: true } }, env);
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
@@ -3601,7 +3605,7 @@ describe('the factory launch contract with the sidecar', () => {
       skill_warning_revision: 'r1', codex_checkouts: [], check_context: null,
     } satisfies Omit<Required<QueuedStartAccepted>, 'acknowledged_warnings'> & { acknowledged_warnings: unknown[] };
     const request = {
-      answer: { decision: 'start', opened_seq: 7, pick: { harness: 'claude_code', model: 'opus', effort: 'high' }, memory_level: 'normal' },
+      answer: { decision: 'start', opened_seq: 7, pick: { harness: 'claude_code', model: 'opus', effort: 'high', ultracode: false }, memory_level: 'normal' } satisfies LaunchAnswer,
       holder_session_id: 'build-1', accepted, branch_name: null, ui_locale: 'en',
     } satisfies Record<keyof QueueStartRequest, unknown>;
     const hold = { code: 'go_refused', go: 'sign_off_required', reason: null, checks: [] } satisfies QueuedStartHold;
@@ -4097,6 +4101,7 @@ describe('the factory launch contract with the sidecar', () => {
         { work_item_id, ask_id: 'linear', session_id: null, summary: 'Write to Linear', linear_kind: 'ticket' }],
       running_agents: [{ work_item_id, session_id: 'build', name: 'Build', harness: 'claude_code', launch_seq: 42, stop_capability: 'graceful', doing: 'needs_you' }],
       uncommitted_files: [{ work_item_id, repo: 'sync', branch: 'retry-sync', path: 'draft.txt' }],
+      session_files: [{ work_item_id, session_id: 's2', number: 2, files: ['sync · draft.txt'], count: 21, unread_folders: ['queue'] }],
       unpushed_branches: [{ work_item_id, repo: 'sync', branch: 'alex/fix', commits: 2, compare_error: null },
         ...BRANCH_COMPARE_ERRORS.map(compare_error => ({ work_item_id, repo: 'sync', branch: 'alex/' + compare_error, commits: 0, compare_error }))],
       missing_checkouts: [{ work_item_id, repo: 'sync', branch: 'alex/fix', path: '/work/sync', folder: '/worktrees/bw_1/sync' },
@@ -4115,6 +4120,7 @@ describe('the factory launch contract with the sidecar', () => {
     const parsed = parseWorkItemCloseCheck({ ...JSON.parse(output), results: check.results });
     expect(parsed.unpushed_branches).toEqual(check.unpushed_branches);
     expect(parsed.missing_checkouts).toEqual(check.missing_checkouts);
+    expect(parsed.session_files).toEqual(check.session_files);
   }, 30_000);
 
   /* A Done or Drop request's confirmation, single and bulk, as the window
@@ -5379,7 +5385,7 @@ const SESSION_COST_FIELDS = [
 const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'working_seconds', 'agents_without_cost'] as const satisfies readonly (keyof TodayTotals)[];
 const CLOSE_CHECK_FIELDS = [
   'session_id', 'name', 'open_asks', 'running_turn', 'background_tasks', 'recurring_crons', 'pending_wakeups',
-  'closes_question', 'uncommitted_files', 'uncommitted_count',
+  'closes_question', 'uncommitted_files', 'uncommitted_count', 'unread_folders',
 ] as const satisfies readonly (keyof CloseCheck)[];
 const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr', 'linear_kind', 'question_texts'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
@@ -5419,7 +5425,7 @@ describe('the sub-session contract with the sidecar', () => {
       'opening, start, bare, receipt, link, launch, report = json.load(sys.stdin)',
       'for model, body, own in [(subs.SubSessionOpening, opening, set()), (subs.SubSessionStartRequest, start, set()), (subs.SubSessionStartRequest, bare, set()),',
       '                         (subs.SubSessionStartReceipt, receipt, set()), (SubSessionLink, link, set()), (contract.SubSessionLaunch, launch, set()),',
-      '                         (SubSessionReport, report, {"mail_id"})]:',
+      '                         (SubSessionReport, report, set())]:',
       '    model.model_validate(body)',
       '    assert set(body) | own == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       'print(json.dumps([[contract.FACTORY_SUB_SESSIONS_PATH, contract.SESSION_SUB_SESSION_PATH, contract.SESSION_SUB_SESSION_REPORT_PATH],',
@@ -6557,10 +6563,11 @@ describe('the signed-in routes', () => {
 
   /* Desktop main's own requests among the listed routes, which the sidecar
      takes with the window proof alone, so nothing on the sidecar marks them as
-     main's: Stop's lifecycle, an agent's resume and its reads, a branch, and
-     Delete all. Main sends resume/signal with the launch's app secret when it
+     main's: Stop's lifecycle, an agent's resume and its reads, a branch, a
+     queued Start's cancel and hold, and Delete all. Main sends resume/signal with the launch's app secret when it
      asks about typing, which the route checks in its body. */
   const PROOF_ONLY_MAIN_ROUTES = [
+    'DELETE /api/v1/factory/asks/{ask_id}/queued-start',
     'DELETE /api/v1/factory/records',
     'GET /api/v1/factory/sessions/{session_id}/resume',
     'GET /api/v1/factory/sessions/{session_id}/resume/signal',
@@ -6570,6 +6577,7 @@ describe('the signed-in routes', () => {
     'POST /api/v1/factory/sessions/{session_id}/resume/missing-transcript',
     'POST /api/v1/factory/sessions/{session_id}/resume/receipt',
     'POST /api/v1/factory/work-items/{work_item_id}/branch',
+    'PUT /api/v1/factory/asks/{ask_id}/queued-start/hold',
   ];
 
   /* A listed route that takes the launch's app secret is one only desktop

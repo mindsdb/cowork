@@ -270,9 +270,11 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
   const parentTitle = session?.parent ? agentTitle(t, session.parent) : null;
   const sequence = item?.work_kind ? flowFor(item.work_kind) : [];
   const planned = sequence.findIndex(value => value === flowAgent);
-  const position = planned >= 0 ? planned : item?.session_ids.indexOf(sessionId) ?? -1;
-  const total = planned >= 0 ? sequence.length : item?.session_ids.length;
   const sessions = load.snapshot?.sessions ?? [];
+  /* An agent outside its kind's flow counts among the work item's agents, without the sessions started from them. */
+  const agentIds = item?.session_ids.filter(id => !sessions.some(row => row.session_id === id && row.sub_session)) ?? [];
+  const position = planned >= 0 ? planned : agentIds.indexOf(sessionId);
+  const total = planned >= 0 ? sequence.length : agentIds.length;
   const storedStep = item ? agentStep(item, workItemAgents(item, new Map(sessions.map(agent => [agent.session_id, agent])),
     sessions.filter(agent => agent.work_item_id === item.id)), { session_id: sessionId, flow_agent: flowAgent }) : null;
   const currentStep = shownStep(flowAgent, item?.work_kind, storedStep);

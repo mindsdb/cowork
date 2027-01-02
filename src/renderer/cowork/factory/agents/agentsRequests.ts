@@ -114,16 +114,21 @@ export interface CloseCheck {
      sidecar that predates the field sends none, read as false. */
   closes_question: boolean;
   /* The uncommitted files in a sub-session's folders, which its End loses:
-     some of the paths, and how many there are. Its commits are kept. Absent
-     with none, and for every other agent. */
+     some of the paths, each with its repository's name in front when the
+     session has several folders, and how many there are. Its commits are
+     kept. Absent with none, and for every other agent. */
   uncommitted_files?: string[];
   uncommitted_count?: number;
+  /* The names of its folders Cowork couldn't read, so what their end loses is
+     unknown. Absent with none, and for every other agent. */
+  unread_folders?: string[];
 }
 
 /* A close check's body, read as CloseCheck. A body of another shape throws
    MalformedBody. */
 export function parseSessionCloseCheck(body: unknown): CloseCheck {
   const check = record(body);
+  const unreadFolders = optionalTexts(check.unread_folders);
   if (typeof check.session_id !== 'string' || typeof check.name !== 'string'
     || !Array.isArray(check.open_asks) || typeof check.running_turn !== 'boolean') throw new MalformedBody();
   return {
@@ -147,6 +152,7 @@ export function parseSessionCloseCheck(body: unknown): CloseCheck {
     ...(check.uncommitted_count !== undefined && {
       uncommitted_files: optionalTexts(check.uncommitted_files) ?? [], uncommitted_count: count(check.uncommitted_count),
     }),
+    ...(unreadFolders && { unread_folders: unreadFolders }),
   };
 }
 

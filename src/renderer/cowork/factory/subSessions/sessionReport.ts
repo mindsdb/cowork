@@ -5,6 +5,7 @@
 import { agentTitle } from '../agents/agentsLabels';
 import type { Translate } from '../inbox/inboxLabels';
 import { agentWorks, type InboxAgent, type InboxSnapshot } from '../inbox/inboxModel';
+import type { ReportAsked } from './subSessionRequests';
 
 /* Why a session can't write its report now, or null when it can: it isn't
    running, or it waits for the user's answer. */
@@ -20,6 +21,33 @@ export function reportBlock(agent: InboxAgent): ReportBlock | null {
 export function reportOnItsWay(agent: InboxAgent): boolean {
   const report = agent.sub_session_report;
   return Boolean(report?.asked_at && !report.arrived_at) && agentWorks(agent);
+}
+
+/* Whether its report covers all it did: one arrived, and no work started since. */
+export function reportCovers(agent: InboxAgent): boolean {
+  const arrived = agent.sub_session_report?.arrived_at;
+  return Boolean(arrived) && !(agent.group === 'working' && Date.parse(agent.state_since) > Date.parse(arrived!));
+}
+
+/* Why a press didn't ask for the report. */
+export type ReportFailure = Extract<ReportAsked, { kind: 'refused' }>['reason'] | 'failed';
+
+export function reportFailure(asked: ReportAsked): ReportFailure | null {
+  if (asked.kind === 'refused') return asked.reason;
+  return asked.kind === 'failed' ? 'failed' : null;
+}
+
+/* The line under a press that didn't ask for the report. */
+export function reportFailureLine(t: Translate, failure: ReportFailure, agent: InboxAgent): string {
+  switch (failure) {
+    case 'no_agent': return t('session.cannotReport.stopped', { ns: 'factoryAgents' });
+    case 'not_found': return t('end.notFound', { ns: 'factoryAgents', name: agentTitle(t, agent) });
+    case 'agent_stopped': case 'folder_moved': case 'queue_full': return t('asks.kept.refusals.' + failure, { ns: 'factory' });
+    /* The rest refuse a person's own text or an action on a queued line, and
+       this line is neither. */
+    case 'command': case 'empty': case 'too_long': case 'dialog_open': case 'not_queued': case 'not_due':
+    case 'failed': return t('session.askFailed', { ns: 'factoryAgents' });
+  }
 }
 
 export interface SessionAndParent {

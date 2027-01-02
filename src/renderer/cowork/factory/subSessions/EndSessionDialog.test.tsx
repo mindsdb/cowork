@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sharedTranslator } from '../../../lib/i18n';
 import { EndAgentConfirm } from '../agents/EndAgentConfirm';
 import type { CloseCheck } from '../agents/agentsRequests';
 import { agent, snapshot, workItemUuid } from '../inbox/inboxFixtures';
@@ -9,6 +10,7 @@ import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { forgetReportThenEnd, useReportThenEnd } from './reportThenEnd';
 import { SendReportButton } from './SendReportButton';
 import { sessionOf } from './sessionFixtures';
+import type { ReportAsked } from './subSessionRequests';
 
 const calls = vi.hoisted(() => ({ ask: vi.fn(), check: vi.fn(), end: vi.fn() }));
 vi.mock('./subSessionRequests', () => ({ askForReport: calls.ask }));
@@ -26,6 +28,15 @@ const checked: CloseCheck = {
   closes_question: false, uncommitted_files: ['tests/restart.spec.ts', 'scripts/replay.ts'], uncommitted_count: 2,
 };
 const onClose = vi.fn(), onEnded = vi.fn();
+/* Each answer that asked for no report, and what the person reads. */
+const FAILURES: [ReportAsked, string][] = [
+  [{ kind: 'failed' }, 'Couldn’t ask for its report. Try again.'],
+  [{ kind: 'refused', reason: 'no_agent' }, 'It isn’t running, so it can’t send a report.'],
+  [{ kind: 'refused', reason: 'not_found' }, 'Cowork couldn’t find Session 1. It may have ended already.'],
+  ...(['agent_stopped', 'folder_moved', 'queue_full'] as const).map((reason): [ReportAsked, string] =>
+    [{ kind: 'refused', reason }, sharedTranslator('factory')('asks.kept.refusals.' + reason)]),
+  [{ kind: 'refused', reason: 'dialog_open' }, 'Couldn’t ask for its report. Try again.'],
+];
 
 function Window({ session, parent = build }: { session: InboxAgent; parent?: InboxAgent }) {
   useReportThenEnd([parent, session], true);
@@ -114,12 +125,53 @@ describe('End agent on a session', () => {
     expect(screen.getByText(line)).toBeInTheDocument();
   });
 
-  it('says so when the report could not be asked for', async () => {
-    calls.ask.mockResolvedValue({ kind: 'failed' });
+  it.each(FAILURES)('says why the report could not be asked for (%o)', async (asked, line) => {
+    calls.ask.mockResolvedValue(asked);
     await open();
     await userEvent.click(button('Send report, then end'));
-    expect(screen.getByText('Couldn’t ask for its report. Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(line);
     expect(calls.end).not.toHaveBeenCalled();
+  });
+
+  const working = { group: 'working', state: 'working', state_since: '2026-12-29T19:00:05Z' } as const;
+  const asked = { sub_session_report: { asked_at: ASKED, to: 'parent' as const, arrived_at: null } };
+
+  it.each<[string, Partial<InboxAgent>, string, boolean]>([
+    ['its turn ended without one', { ...asked, state_since: '2026-12-29T19:00:30Z' }, 'It finished without sending a report.', true],
+    ['its line never reached it', {}, 'Couldn’t ask for its report. Try again.', true],
+    ['it needs an answer', { ...asked, group: 'needs_you', state: 'needs_you' }, 'It’s waiting for your answer, so it can’t send a report.', false],
+    ['it stopped', { ...asked, group: 'stopped', state: 'stopped' }, 'It isn’t running, so it can’t send a report.', false],
+  ])('stops waiting for a report that can’t come, with the reason: %s', async (_name, next, line, again) => {
+    const view = await open();
+    await userEvent.click(button('Send report, then end'));
+    await view.show(row({ ...asked, ...working }));
+    expect(screen.getByText('Waiting for its report')).toBeInTheDocument();
+    calls.check.mockResolvedValue({ ...checked, uncommitted_files: ['later.py'], uncommitted_count: 1 });
+    await view.show(row(next));
+    expect(screen.queryByText('Waiting for its report')).toBeNull();
+    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(await screen.findByText('later.py')).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: 'Send report, then end' })).toHaveLength(again ? 1 : 0);
+    expect(button('End without report')).toBeEnabled();
+    expect(calls.end).not.toHaveBeenCalled();
+  });
+
+  it('offers another report when the session worked on after the last one', async () => {
+    const sent = { sub_session_report: { asked_at: ASKED, to: 'parent' as const, arrived_at: ARRIVED } };
+    await open(row({ ...sent, ...working, state_since: '2026-12-29T19:05:00Z' }));
+    expect(screen.getByText('It has worked since it sent that report.')).toBeInTheDocument();
+    expect(button('End agent')).toBeEnabled();
+    await userEvent.click(button('Send report, then end'));
+    expect(calls.ask).toHaveBeenCalledOnce();
+    expect(screen.getByText('Waiting for its report')).toBeInTheDocument();
+  });
+
+  it('names the folders Cowork couldn’t read', async () => {
+    calls.check.mockResolvedValue({ ...checked, uncommitted_count: 21, unread_folders: ['api'] });
+    await open();
+    expect(screen.getByText('and 19 more')).toBeInTheDocument();
+    expect(screen.getByText('Cowork couldn’t read this folder. Uncommitted files in it will be lost.')).toBeInTheDocument();
+    expect(screen.getByText('api')).toBeInTheDocument();
   });
 });
 
@@ -140,6 +192,13 @@ describe('Send report to Build', () => {
     render(<SendReportButton agent={row()} parent={endedBuild} />);
     await userEvent.click(button('Add report to the findings'));
     expect(calls.ask).toHaveBeenCalledOnce();
+  });
+
+  it.each(FAILURES)('says why it could not ask (%o)', async (asked, line) => {
+    calls.ask.mockResolvedValue(asked);
+    render(<SendReportButton agent={row()} parent={build} />);
+    await userEvent.click(button('Send report to Build'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(line);
   });
 
   it('is off while the session waits for an answer', async () => {

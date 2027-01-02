@@ -1,0 +1,1 @@
+A Done or Drop answer carries `session_files`: for each sub-session whose end loses files no commit holds, or whose folder Cowork couldn't read, its `work_item_id`, `session_id`, `number`, some of the `files`, their `count` and its `unread_folders`. The close asks for a confirm on any of them.
