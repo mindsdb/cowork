@@ -580,7 +580,12 @@ function cutOffScene(): Scene {
   ];
   return {
     ...base,
-    snapshot: { ...base.snapshot, open_asks: [...cut, ...base.snapshot.open_asks.filter(row => row.ask_id !== 'add-repo')] },
+    /* Build works on: no agent waits for a request that was cut off. */
+    snapshot: {
+      ...base.snapshot, open_asks: [...cut, ...base.snapshot.open_asks.filter(row => row.ask_id !== 'add-repo')],
+      work_items: base.snapshot.work_items.map(row => (row.id === retry.id ? { ...row, agent_step: 'code' } : row)),
+      sessions: base.snapshot.sessions.map(row => (row.session_id === 'build' ? { ...row, group: 'working', state: 'working', line_code: null } : row)),
+    },
     events: base.events.filter(row => row.seq < 24),
   };
 }

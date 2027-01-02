@@ -747,7 +747,17 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.factory-reply__box { box-sizing: border-box; width: 100%; min-height: 54px; padding: 8px 10px; font-size: 13px; line-height: 1.5; resize: none; }
+.factory-reply .factory-reply__box {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--page-bg, var(--bg));
+  font-size: 13px;
+  line-height: 1.5;
+  resize: none;
+}
 .factory-reply__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 /* Where an ask stood that closed before the user's answer arrived
    (ReplacedAskNote), over the one that took its place. */
