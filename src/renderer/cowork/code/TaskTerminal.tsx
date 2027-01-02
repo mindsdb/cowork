@@ -300,7 +300,7 @@ export function TaskTerminal({ sessionId, focusTerminalId = null, onClose }: { s
           {tabs.map((tab) => (
             <div key={tab.id} className={`code-terminal__tab${tab.id === selectedId ? ' is-active' : ''}`}>
               {renamingId === tab.id ? (
-                <input
+                <input /* ds-ignore: inline tab rename; field styling would break the tab bar */
                   autoFocus
                   aria-label={t('terminal.renameAriaLabel', { label: tab.label })}
                   value={renameValue}
